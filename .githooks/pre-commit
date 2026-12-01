@@ -1,0 +1,34 @@
+#!/bin/sh
+# Blocks commits that contain secrets, or any term listed in your own .personal-terms.txt.
+# Turned on by `npm install`, which sets git's core.hooksPath to .githooks. See CLAUDE.md.
+set -eu
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit: gitleaks isn't installed, so this commit can't be checked for secrets." >&2
+  echo "Install it with: brew install gitleaks" >&2
+  exit 1
+fi
+
+gitleaks git --pre-commit --staged --redact --no-banner --log-level warn
+
+# .personal-terms.txt is gitignored: one term per line (names, addresses, employers), # for comments.
+terms_file=.personal-terms.txt
+if [ -s "$terms_file" ]; then
+  terms=$(mktemp)
+  trap 'rm -f "$terms"' EXIT
+  grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' "$terms_file" >"$terms" || true
+  if [ -s "$terms" ]; then
+    found=$(
+      {
+        git diff --cached --name-only --diff-filter=ACMR
+        git diff --cached -U0 --no-color --diff-filter=ACMR | grep '^+' | grep -v '^+++ '
+      } | grep -i -F -f "$terms" || true
+    )
+    if [ -n "$found" ]; then
+      echo "pre-commit: staged changes contain a term from $terms_file:" >&2
+      echo "$found" >&2
+      echo "Remove it, or take the term out of $terms_file if it's fine to publish." >&2
+      exit 1
+    fi
+  fi
+fi

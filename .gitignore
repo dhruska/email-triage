@@ -1,0 +1,31 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# Credentials never belong in the repo. The OAuth client file lives in
+# ~/Library/Application Support/Email Triage/, and the Gmail token in the Keychain.
+.env
+.env.*
+!.env.example
+client_secret*.json
+credentials.json
+token.json
+
+# Mail, dumps and backups stay on the machine they came from. Fixtures use made-up mail.
+*.eml
+*.mbox
+*.dump
+*.sql
+!server/migrations/**/*.sql
+*.backup
+/data/
+/backups/
+
+# Your own terms for the pre-commit hook to block; see CLAUDE.md.
+.personal-terms.txt
+
+test-results/
+playwright-report/
+e2e/.auth/
