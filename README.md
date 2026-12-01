@@ -2,40 +2,71 @@
 
 A private, self-hosted companion to Gmail. It runs on an always-on Mac at home, reached from your phone and laptop over Tailscale. It sorts incoming mail with rules and a local model, builds a morning and evening digest, turns unsubscribing into a one-tap decision, keeps a log of recruiter outreach, and can send receipts to a budgeting app. It never sends or deletes mail, and email content goes only to Google, which already has it.
 
-This project is in early development. The [spec](docs/spec.md) describes what it will do and the order it's being built in. Milestone 1, Gmail sign-in, is in place.
+This project is in early development. The [spec](docs/spec.md) describes what it will do and the order it's being built in. So far: Gmail sign-in, sync, rule-based sorting, and an inbox you can read, sort and archive from your phone.
 
 ## Setup
 
-You'll need macOS, [nvm](https://github.com/nvm-sh/nvm) and Homebrew.
+You'll need macOS, [nvm](https://github.com/nvm-sh/nvm), Homebrew and Postgres 17.
 
-1. Install the project's Node version, the dependencies, and gitleaks, which the pre-commit hook uses to keep secrets out of commits.
+1. Install Postgres and gitleaks, which the pre-commit hook uses to keep secrets out of commits, then create the databases.
+
+   ```sh
+   brew install postgresql@17 gitleaks
+   brew services start postgresql@17
+   /opt/homebrew/opt/postgresql@17/bin/createdb email_triage_dev
+   /opt/homebrew/opt/postgresql@17/bin/createdb email_triage_test
+   ```
+
+2. Install the project's Node version and dependencies, and create your local environment file. Git ignores it.
 
    ```sh
    nvm install
    npm install
-   brew install gitleaks
+   npx playwright install chromium
+   cp .env.example .env
    ```
 
-2. Create a Google Cloud project and a Desktop OAuth client, and save its file as `~/Library/Application Support/Email Triage/client_secret.json`. Follow [Setting up Google Cloud](docs/google-cloud-setup.md).
+3. **Try it without a Google account.** This runs everything against a fake Gmail full of made-up mail, on its own database. The first time, it prints the command to set that database's password.
 
-3. Sign in, then check it worked by listing your newest inbox subjects. Sign-in opens your browser, so on the always-on Mac do it at the Mac or over Screen Sharing, not over SSH.
+   ```sh
+   npm run dev:fake-gmail
+   ```
+
+   Then open <http://localhost:5273>. To have a new made-up email arrive, run `curl -X POST http://127.0.0.1:4841/control/deliver`; the worker picks it up within a minute.
+
+4. **Use your own Gmail.** Follow [Setting up Google Cloud](docs/google-cloud-setup.md), then sign in, set the app's password, and start it. On your development machine, use a test Gmail account; your real mail belongs only on the always-on Mac.
 
    ```sh
    npm run gmail:sign-in
-   npm run gmail:inbox
+   npm run db:migrate
+   npm run set-password
+   npm run dev
    ```
+
+   Then open <http://localhost:5173>.
+
+To run it at home and use it from your phone, follow [Running Email Triage at home](docs/self-hosting.md).
 
 ## Commands
 
-| Command                  | What it does                                                     |
-| ------------------------ | ---------------------------------------------------------------- |
-| `npm test`               | Runs the unit tests                                              |
-| `npm run lint`           | Checks code with ESLint and Prettier                             |
-| `npm run format`         | Formats code with Prettier                                       |
-| `npm run build`          | Type-checks and builds                                           |
-| `npm run gmail:sign-in`  | Signs in to Gmail in the browser and saves the token to Keychain |
-| `npm run gmail:inbox`    | Prints the 10 newest inbox subjects                              |
-| `npm run gmail:sign-out` | Revokes the token at Google and removes it from Keychain         |
+| Command                  | What it does                                                           |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `npm run dev`            | Starts the API, the worker and the app, using your Gmail sign-in       |
+| `npm run dev:fake-gmail` | Starts everything against a fake Gmail full of made-up mail            |
+| `npm test`               | Runs all unit, API and browser tests                                   |
+| `npm run test:unit`      | Runs unit and API tests only                                           |
+| `npm run test:e2e`       | Runs Playwright browser tests only                                     |
+| `npm run lint`           | Checks code with ESLint and Prettier                                   |
+| `npm run format`         | Formats code with Prettier                                             |
+| `npm run build`          | Type-checks and builds the app, server and worker                      |
+| `npm run db:generate`    | Generates a migration from schema changes                              |
+| `npm run db:migrate`     | Applies migrations to `DATABASE_URL`                                   |
+| `npm run set-password`   | Sets or changes the app's sign-in password                             |
+| `npm run gmail:sign-in`  | Signs in to Gmail in the browser and saves the token to the Keychain   |
+| `npm run gmail:inbox`    | Prints the 10 newest inbox subjects                                    |
+| `npm run gmail:sign-out` | Revokes the token at Google and removes it from the Keychain           |
+| `npm run backup`         | Backs up the database to `BACKUP_DIRS` now                             |
+| `npm run backup:check`   | Restores the newest backup into a throwaway database to prove it works |
 
 ## Keeping data private
 

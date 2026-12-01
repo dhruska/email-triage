@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { gmailLabels, idOf, resetMail } from './support/mail';
 
+const TRANSPARENT_GIF = Buffer.from('R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+
 test.beforeEach(async () => {
   await resetMail();
 });
@@ -24,9 +26,11 @@ test('opens an email live from Gmail and marks it read there', async ({ page }) 
 test('blocks images from the internet until asked, so senders can’t tell it was opened', async ({
   page,
 }) => {
+  // Answers image requests here, so the test never touches the network, and records each one.
   const remote: string[] = [];
-  page.on('request', (request) => {
-    if (/(images|tracker)\.example\.com/.test(request.url())) remote.push(request.url());
+  await page.route(/^https?:\/\/(images|tracker)\.example\.com\//, (route) => {
+    remote.push(route.request().url());
+    return route.fulfill({ status: 200, contentType: 'image/gif', body: TRANSPARENT_GIF });
   });
   await page.goto(`/m/${await idOf('Acme Weekly: 5 ideas for a cozy winter')}`);
 
@@ -36,7 +40,9 @@ test('blocks images from the internet until asked, so senders can’t tell it wa
   await page.waitForTimeout(500);
   expect(remote).toEqual([]);
 
-  await page.getByRole('button', { name: 'Load images' }).click();
+  // Dispatched rather than clicked: the click replaces the sandboxed frame, and Playwright's wait
+  // for navigations after a real click sometimes never finishes then. The app itself is fine.
+  await page.getByRole('button', { name: 'Load images' }).dispatchEvent('click');
   await expect.poll(() => remote.length).toBeGreaterThan(0);
 });
 

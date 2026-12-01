@@ -16,7 +16,9 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:migrate:test": "tsx src/db/migrate.ts --test",
     "worker": "tsx watch src/worker.ts",
-    "fake-gmail": "tsx src/fake-gmail/server.ts"
+    "fake-gmail": "tsx src/fake-gmail/server.ts",
+    "backup": "tsx src/backup-cli.ts backup",
+    "backup:check": "tsx src/backup-cli.ts check"
   },
   "dependencies": {
     "@fastify/static": "11.0.0",

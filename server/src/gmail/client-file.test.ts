@@ -20,6 +20,7 @@ describe('readClientFile', () => {
     const path = join(await folder(), 'client_secret.json');
     const error = await readClientFile(path).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ClientFileError);
+    expect((error as ClientFileError).code).toBe('CLIENT_FILE');
     expect((error as Error).message).toContain('Couldn’t find the Google OAuth client file');
     expect((error as Error).message).toContain(path);
     expect((error as Error).message).toContain('docs/google-cloud-setup.md');

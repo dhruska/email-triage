@@ -47,3 +47,9 @@ export function getFakeGmailUrl(): string | undefined {
   }
   return url.endsWith('/') ? url : `${url}/`;
 }
+
+/** Folders that nightly backups go to, separated by colons; see docs/self-hosting.md. */
+export const getBackupDirsSetting = () => process.env.BACKUP_DIRS;
+
+/** Where Postgres's command line tools are; Homebrew's Postgres 17 by default. */
+export const getPgBin = () => process.env.PG_BIN || undefined;

@@ -14,7 +14,10 @@ export class ClientFileError extends UserError {
 }
 
 function problem(path: string, what: string, fix: string) {
-  return new ClientFileError(`${what}\n  ${displayPath(path)}\n${fix} Steps: ${SETUP_DOC}`);
+  return new ClientFileError(
+    `${what}\n  ${displayPath(path)}\n${fix} Steps: ${SETUP_DOC}`,
+    'CLIENT_FILE',
+  );
 }
 
 /** Google names downloads client_secret_<id>.json; spot one that hasn't been renamed yet. */

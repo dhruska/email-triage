@@ -131,6 +131,8 @@ export function ReaderPage() {
 
           {data.html !== null ? (
             <iframe
+              // A fresh frame when images are allowed, rather than navigating the old one.
+              key={loadImages ? 'with-images' : 'without-images'}
               title="Email"
               sandbox={EMAIL_FRAME_SANDBOX}
               srcDoc={emailDocument(data.html, loadImages)}

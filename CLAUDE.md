@@ -10,7 +10,7 @@ A private, self-hosted companion to Gmail: it sorts mail with rules and a local 
 
 - The app reads, labels and archives. Archiving means removing the `INBOX` label. It never sends, drafts, trashes or deletes.
 - Never call `messages.send`, anything under `drafts`, `messages.trash`/`untrash`, `messages.delete`, `messages.batchDelete`, or `threads.trash`/`delete`, and never make an HTTP `DELETE` request to Gmail. The `gmail.modify` scope technically allows sending, so the absence of this code is the protection.
-- All Gmail access goes through `server/src/gmail/api.ts`, which exposes only the operations the app needs. It's the only file allowed to import `@googleapis/gmail`. `server/src/repo-guards.test.ts` fails the build if either rule is broken. Don't weaken that test to get something working.
+- All Gmail access goes through `server/src/gmail/api.ts`, which exposes only the operations the app needs. It's the only file allowed to import `@googleapis/gmail` (type-only imports aside) and the only one that changes labels. It may change only `INBOX` (archive, undo) and `UNREAD` (mark read), because adding `TRASH` or `SPAM` is how Gmail trashes mail. `server/src/repo-guards.test.ts` fails the build if any of this is broken. Don't weaken it to get something working.
 - Moving mail to Spam is only ever a suggestion the user confirms, never automatic, because Gmail deletes spam after 30 days.
 - Unsubscribing never sends mail: one-click (RFC 8058) requests are HTTP; `mailto:` unsubscribes are shown to the user to act on.
 
@@ -18,7 +18,8 @@ A private, self-hosted companion to Gmail: it sorts mail with rules and a local 
 
 - No email text goes to any cloud AI service. Classification runs on Ollama, on localhost only.
 - Logs and error messages never include message text, tokens or secrets. Register secrets with `keepSecret()` (`server/src/cli.ts`) so command output redacts them.
-- Store as little as possible: full bodies are read to classify, then discarded (see the spec's data table).
+- Store as little as possible: sync stores headers, labels and Gmail's snippet only. Bodies are fetched live when an email is opened and never stored or cached (see the spec's data table).
+- Emails are shown only in the sandboxed frame built by `client/src/lib/emailFrame.ts`: no scripts, remote content stripped before it reaches the frame, and a content policy as a backstop. Never render email HTML anywhere else.
 
 ## Keep personal data out
 
@@ -34,22 +35,24 @@ This is a public repo. Code and generic defaults go here. Anything about a speci
 
 Modeled on Pretty Penny (`dhruska/pretty-penny`): same structure and conventions.
 
-| Part            | Choice                                                                      | Status      |
-| --------------- | --------------------------------------------------------------------------- | ----------- |
-| Workspaces      | npm workspaces: `server` now; `client` arrives in Milestone 2               | In place    |
-| Language        | TypeScript, ESM, NodeNext (`.js` suffixes on relative imports), Node 22     | In place    |
-| Gmail           | `google-auth-library` (OAuth, PKCE) and `@googleapis/gmail`                 | In place    |
-| Tests           | Vitest; MSW fakes Google and fails any request that would reach it          | In place    |
-| Lint and format | ESLint (typescript-eslint) and Prettier                                     | In place    |
-| Server          | Fastify, Drizzle, Postgres 17 (its own database and user)                   | Milestone 2 |
-| Worker          | A separate Node process for sync and classification                         | Milestone 2 |
-| Client          | React, Vite, TanStack Query, React Router, Tailwind, shadcn/ui; installable | Milestone 2 |
-| Browser tests   | Playwright                                                                  | Milestone 2 |
-| Service         | launchd, with install, update and status scripts in `deploy/`               | Milestone 2 |
-| Access          | Tailscale Services                                                          | Milestone 2 |
-| Model           | Ollama on localhost                                                         | Milestone 3 |
+| Part          | Choice                                                                        | Status      |
+| ------------- | ----------------------------------------------------------------------------- | ----------- |
+| Workspaces    | npm workspaces: `server` (API, worker, scripts) and `client`                  | In place    |
+| Language      | TypeScript, ESM, NodeNext on the server (`.js` suffixes on relative imports)  | In place    |
+| Gmail         | `google-auth-library` (OAuth, PKCE) and `@googleapis/gmail`, only in `gmail/` | In place    |
+| Server        | Fastify, Drizzle, Postgres 17 (its own database and user)                     | In place    |
+| Worker        | `server/src/worker.ts`, a separate process that syncs Gmail every minute      | In place    |
+| Client        | React, Vite, TanStack Query, React Router, Tailwind; installable to a phone   | In place    |
+| Tests         | Vitest; MSW and a fake Gmail (`server/src/fake-gmail/`) stand in for Google   | In place    |
+| Browser tests | Playwright, against the fake Gmail, at desktop and phone sizes                | In place    |
+| Service       | Two launchd agents (web app, worker), with scripts in `deploy/`               | In place    |
+| Access        | Tailscale Services, limited to the owner; see `docs/self-hosting.md`          | In place    |
+| CI            | GitHub Actions: secrets scan, lint, build, unit and browser tests             | In place    |
+| Model         | Ollama on localhost                                                           | Milestone 3 |
 
 ## Conventions
+
+- Develop against the fake Gmail (`npm run dev:fake-gmail`) or a test Gmail account; real mail belongs only on the always-on Mac.
 
 - Clients for outside services take their transport as a parameter or are faked with MSW, so tests never touch the network. Tests never contact Google, Ollama or a budgeting app.
 - Environment variables are read through small getters (Pretty Penny's `server/src/env.ts` pattern), never `process.env` scattered through the code.
@@ -59,12 +62,21 @@ Modeled on Pretty Penny (`dhruska/pretty-penny`): same structure and conventions
 
 ## Commands
 
-| Command                  | What it does                                                     |
-| ------------------------ | ---------------------------------------------------------------- |
-| `npm test`               | Runs the unit tests                                              |
-| `npm run lint`           | Checks code with ESLint and Prettier                             |
-| `npm run format`         | Formats code with Prettier                                       |
-| `npm run build`          | Type-checks and builds                                           |
-| `npm run gmail:sign-in`  | Signs in to Gmail in the browser and saves the token to Keychain |
-| `npm run gmail:inbox`    | Prints the 10 newest inbox subjects                              |
-| `npm run gmail:sign-out` | Revokes the token at Google and removes it from Keychain         |
+| Command                  | What it does                                                           |
+| ------------------------ | ---------------------------------------------------------------------- |
+| `npm run dev`            | Starts the API, the worker and the app, using your Gmail sign-in       |
+| `npm run dev:fake-gmail` | Starts everything against a fake Gmail full of made-up mail            |
+| `npm test`               | Runs all unit, API and browser tests                                   |
+| `npm run test:unit`      | Runs unit and API tests only                                           |
+| `npm run test:e2e`       | Runs Playwright browser tests only                                     |
+| `npm run lint`           | Checks code with ESLint and Prettier                                   |
+| `npm run format`         | Formats code with Prettier                                             |
+| `npm run build`          | Type-checks and builds the app, server and worker                      |
+| `npm run db:generate`    | Generates a migration from schema changes                              |
+| `npm run db:migrate`     | Applies migrations to `DATABASE_URL`                                   |
+| `npm run set-password`   | Sets or changes the app's sign-in password                             |
+| `npm run gmail:sign-in`  | Signs in to Gmail in the browser and saves the token to the Keychain   |
+| `npm run gmail:inbox`    | Prints the 10 newest inbox subjects                                    |
+| `npm run gmail:sign-out` | Revokes the token at Google and removes it from the Keychain           |
+| `npm run backup`         | Backs up the database to `BACKUP_DIRS` now                             |
+| `npm run backup:check`   | Restores the newest backup into a throwaway database to prove it works |
