@@ -49,3 +49,33 @@ export async function connectGmail(options: ConnectOptions): Promise<GmailClient
   );
   return createGmailClient(oauth, { limiter: options.limiter });
 }
+
+/** Problems that mean the connection itself has to be made again, such as a new sign-in. */
+export const RECONNECT_CODES = new Set([
+  'SIGN_IN_EXPIRED',
+  'NOT_SIGNED_IN',
+  'CLIENT_CHANGED',
+  'CLIENT_FILE',
+]);
+
+/**
+ * Connects on first use and keeps the connection. If a call fails because the sign-in changed or
+ * expired, call reset() so the next use connects again.
+ */
+export function lazyGmail(connect: () => Promise<GmailClient>) {
+  let pending: Promise<GmailClient> | undefined;
+  return {
+    get(): Promise<GmailClient> {
+      pending ??= connect().catch((error: unknown) => {
+        pending = undefined;
+        throw error;
+      });
+      return pending;
+    },
+    reset() {
+      pending = undefined;
+    },
+  };
+}
+
+export type LazyGmail = ReturnType<typeof lazyGmail>;

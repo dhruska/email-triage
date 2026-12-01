@@ -1,5 +1,6 @@
 import { gmail, type gmail_v1 } from '@googleapis/gmail';
 import type { OAuth2Client } from 'google-auth-library';
+import { readContent, type MessageContent } from './content.js';
 import { googleErrorDetails, gmailError } from './google-errors.js';
 import { decodeSnippet, parseAddress } from './headers.js';
 import { noLimit, QUOTA_COST, type RateLimiter } from './rate-limiter.js';
@@ -232,6 +233,19 @@ export function createGmailClient(auth: OAuth2Client, options: GmailClientOption
           receivedAt: new Date(Number(data.internalDate ?? 0)),
         }))
         .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+    },
+
+    /** A whole message for reading, or null if it no longer exists. Never stored. */
+    async messageContent(id: string): Promise<MessageContent | null> {
+      try {
+        const data = await rawCall(QUOTA_COST.messagesGetFull, () =>
+          api.users.messages.get({ userId: 'me', id, format: 'full' }),
+        );
+        return readContent(data);
+      } catch (error) {
+        if (googleErrorDetails(error).status === 404) return null;
+        throw gmailError(error);
+      }
     },
 
     /** Archives: removes the INBOX label. Nothing is deleted; the mail stays in All Mail. */

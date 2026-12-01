@@ -53,7 +53,7 @@ describe('signing in', () => {
     const protectedRoutes = app.routeList.filter(
       (route) => route.method !== 'HEAD' && !open.includes(`${route.method} ${route.url}`),
     );
-    expect(protectedRoutes.length).toBeGreaterThan(0);
+    expect(protectedRoutes.length).toBeGreaterThan(6);
 
     for (const route of protectedRoutes) {
       const url = route.url.replace(/:[a-z]+/gi, '1');

@@ -63,7 +63,8 @@ describe('the app never sends or deletes mail', () => {
 
   it('reaches the Gmail API only through src/gmail/api.ts', () => {
     const importers = sourceFiles().filter((file) =>
-      /from\s+['"](@googleapis\/gmail|googleapis)['"]/.test(code(file)),
+      // Type-only imports can't make calls, so they're allowed anywhere.
+      /^import\s+(?!type\b)[^;]*?from\s+['"](@googleapis\/gmail|googleapis)['"]/m.test(code(file)),
     );
     expect(importers).toEqual(['server/src/gmail/api.ts']);
   });

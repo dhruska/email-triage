@@ -1,7 +1,10 @@
 import { sql } from 'drizzle-orm';
 import Fastify, { LogController } from 'fastify';
+import { UserError } from './cli.js';
 import type { Db } from './db/client.js';
+import type { LazyGmail } from './gmail/connection.js';
 import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
+import { registerMessageRoutes } from './routes/messages.js';
 import { registerSyncRoutes } from './routes/sync.js';
 
 interface AppOptions extends AuthOptions {
@@ -10,7 +13,16 @@ interface AppOptions extends AuthOptions {
   logRequests?: boolean;
   /** Extra host names the app answers to, such as the address the dev server listens on. */
   extraHosts?: string[];
+  /** Gmail, for reading and archiving. Connects on first use. */
+  gmail?: LazyGmail;
 }
+
+/** Until Gmail is set up, Gmail routes explain how to sign in. */
+const notConnected: LazyGmail = {
+  get: () =>
+    Promise.reject(new UserError('Email Triage isn’t connected to Gmail.', 'NOT_SIGNED_IN')),
+  reset: () => {},
+};
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
 
@@ -65,6 +77,7 @@ export function buildApp(db: Db, options: AppOptions = {}) {
   });
 
   registerSyncRoutes(app, db);
+  registerMessageRoutes(app, db, options.gmail ?? notConnected);
 
   return app;
 }

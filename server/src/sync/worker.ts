@@ -1,16 +1,9 @@
 import { UserError } from '../cli.js';
 import type { Db } from '../db/client.js';
 import type { GmailClient } from '../gmail/api.js';
+import { RECONNECT_CODES } from '../gmail/connection.js';
 import { syncOnce, type SyncOptions, type SyncResult } from './sync.js';
 import { updateSyncState } from './store.js';
-
-/** Problems that mean the connection itself has to be made again, such as a new sign-in. */
-const RECONNECT_CODES = new Set([
-  'SIGN_IN_EXPIRED',
-  'NOT_SIGNED_IN',
-  'CLIENT_CHANGED',
-  'CLIENT_FILE',
-]);
 
 export interface Worker {
   /** Runs one sync, recording success or the problem for the app to show. */
