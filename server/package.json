@@ -1,0 +1,23 @@
+{
+  "name": "@email-triage/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "gmail:sign-in": "tsx src/gmail-sign-in.ts",
+    "gmail:inbox": "tsx src/gmail-inbox.ts",
+    "gmail:sign-out": "tsx src/gmail-sign-out.ts"
+  },
+  "dependencies": {
+    "@googleapis/gmail": "22.1.0",
+    "google-auth-library": "11.3.4"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "msw": "3.0.8",
+    "tsx": "4.23.15",
+    "vitest": "5.1.2"
+  }
+}
