@@ -1,0 +1,55 @@
+import type { FastifyInstance } from 'fastify';
+import type { Db } from '../db/client.js';
+import { getAppSettings, setAppSetting, settingProblem, type AppSettings } from '../settings.js';
+import { getSyncState, resortStoredMessages } from '../sync/store.js';
+import { HttpError } from './http-error.js';
+
+/** The app's settings, and the model's status as the worker last found it. */
+export function registerSettingsRoutes(app: FastifyInstance, db: Db) {
+  async function current() {
+    const [values, state] = await Promise.all([getAppSettings(db), getSyncState(db)]);
+    return {
+      ...values,
+      modelStatus: {
+        ready: state.modelReady,
+        checkedAt: state.modelCheckedAt,
+        problem: state.modelProblemCode
+          ? { code: state.modelProblemCode, message: state.modelProblemMessage }
+          : null,
+      },
+    };
+  }
+
+  app.get('/api/settings', current);
+
+  app.post<{ Body: Partial<AppSettings> }>(
+    '/api/settings',
+    {
+      schema: {
+        body: {
+          type: 'object',
+          additionalProperties: false,
+          minProperties: 1,
+          properties: {
+            model: { type: 'string', maxLength: 100 },
+            confidenceThreshold: { type: 'number' },
+            retentionMonths: { type: 'integer' },
+          },
+        },
+      },
+    },
+    async (request) => {
+      const changes = Object.entries(request.body) as Array<
+        [keyof AppSettings, AppSettings[keyof AppSettings]]
+      >;
+      for (const [key, value] of changes) {
+        const problem = settingProblem(key, value);
+        if (problem) throw new HttpError(400, problem);
+      }
+      for (const [key, value] of changes) await setAppSetting(db, key, value);
+      // A new threshold changes which of the model's answers are used.
+      if ('confidenceThreshold' in request.body) await resortStoredMessages(db);
+      return current();
+    },
+  );
+}

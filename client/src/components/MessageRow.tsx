@@ -1,7 +1,10 @@
 import type { MessageSummary } from '@/api';
 import { cn } from '@/lib/utils';
 import { shortTime } from '@/lib/time';
-import { Archive } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import type { Category } from '@/lib/categories';
+import { CATEGORY_NAMES } from '@/lib/categories';
+import { Archive, Check } from 'lucide-react';
 import { useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 
@@ -13,10 +16,13 @@ interface Props {
   selected: boolean;
   onSelect: (selected: boolean) => void;
   onArchive: () => void;
+  /** Accepts the model's guess for Unsorted mail. */
+  onAccept?: (category: Category) => void;
 }
 
 /** One email in the inbox. On a touch screen, swipe it either way to archive. */
-export function MessageRow({ message, selected, onSelect, onArchive }: Props) {
+export function MessageRow({ message, selected, onSelect, onArchive, onAccept }: Props) {
+  const guess = message.category === null ? message.modelCategory : null;
   const [offset, setOffset] = useState(0);
   const swipe = useRef<{ x: number; y: number; width: number; active: boolean } | null>(null);
   const swiped = useRef(false);
@@ -111,7 +117,10 @@ export function MessageRow({ message, selected, onSelect, onArchive }: Props) {
           <div className={cn('truncate text-sm', message.unread && 'font-medium')}>
             {message.subject || '(no subject)'}
           </div>
-          <div className="truncate text-sm text-muted-foreground">{message.snippet}</div>
+          {/* The model's summary when it has read the email; Gmail's snippet otherwise. */}
+          <div className="truncate text-sm text-muted-foreground">
+            {message.summary ?? message.snippet}
+          </div>
         </Link>
         <button
           type="button"
@@ -123,6 +132,17 @@ export function MessageRow({ message, selected, onSelect, onArchive }: Props) {
           <Archive className="size-4" />
         </button>
       </div>
+      {guess && onAccept && (
+        <div className="flex items-center gap-2 bg-card px-4 pb-2.5 pl-11 text-sm">
+          <span className="text-muted-foreground">
+            Looks like {CATEGORY_NAMES[guess]}
+            {message.confidence !== null && ` (${Math.round(message.confidence * 100)}% sure)`}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => onAccept(guess)}>
+            <Check /> Yes, {CATEGORY_NAMES[guess]}
+          </Button>
+        </div>
+      )}
     </li>
   );
 }

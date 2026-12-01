@@ -12,7 +12,7 @@ test('the local model sorts mail the rules couldn’t', async ({ page }) => {
 
   await classifyNow();
   await page.goto('/?c=recruiter');
-  await expect(page.getByText('Staff PM role at Acme (remote)')).toBeVisible();
+  await expect(page.getByText('Staff PM role at Acme (remote)', { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 

@@ -5,7 +5,9 @@ import { UserError } from './cli.js';
 import type { Db } from './db/client.js';
 import type { LazyGmail } from './gmail/connection.js';
 import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
+import { registerLearningRoutes } from './routes/learning.js';
 import { registerMessageRoutes } from './routes/messages.js';
+import { registerSettingsRoutes } from './routes/settings.js';
 import { registerSyncRoutes } from './routes/sync.js';
 
 interface AppOptions extends AuthOptions {
@@ -107,6 +109,8 @@ export function buildApp(db: Db, options: AppOptions = {}) {
 
   registerSyncRoutes(app, db);
   registerMessageRoutes(app, db, options.gmail ?? notConnected);
+  registerLearningRoutes(app, db);
+  registerSettingsRoutes(app, db);
 
   if (options.clientDir) serveClient(app, options.clientDir);
 

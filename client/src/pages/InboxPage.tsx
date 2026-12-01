@@ -138,6 +138,9 @@ export function InboxPage() {
                   selected={selected.has(message.id)}
                   onSelect={(on) => toggle([message.id], on)}
                   onArchive={() => archiveIds([message.id])}
+                  onAccept={(category) =>
+                    setCategory.mutate({ ids: [message.id], category, learn: false })
+                  }
                 />
               ))}
             </ul>

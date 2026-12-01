@@ -107,7 +107,10 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
     async (request) => {
       const { ids } = request.body;
       await withGmail((client) => client.archive(ids));
-      await db.update(messages).set({ inInbox: false }).where(inArray(messages.id, ids));
+      await db
+        .update(messages)
+        .set({ inInbox: false, leftInboxAt: new Date() })
+        .where(inArray(messages.id, ids));
       return { archived: ids.length };
     },
   );
@@ -118,7 +121,10 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
     async (request) => {
       const { ids } = request.body;
       await withGmail((client) => client.unarchive(ids));
-      await db.update(messages).set({ inInbox: true }).where(inArray(messages.id, ids));
+      await db
+        .update(messages)
+        .set({ inInbox: true, leftInboxAt: null })
+        .where(inArray(messages.id, ids));
       return { unarchived: ids.length };
     },
   );

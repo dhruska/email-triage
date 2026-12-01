@@ -2,7 +2,7 @@ import { api } from '@/api';
 import { Button } from '@/components/ui/button';
 import { signInPath } from '@/lib/signIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
+import { LogOut, Settings } from 'lucide-react';
 import { Link, Navigate, Outlet, useNavigate } from 'react-router';
 import { Mark } from './Mark';
 import { StatusStrip } from './StatusStrip';
@@ -39,10 +39,14 @@ export function AppLayout() {
             {sync.data.account}
           </span>
         )}
+        <Button variant="ghost" size="icon-sm" className="ml-auto" asChild>
+          <Link to="/settings" aria-label="Settings" title="Settings">
+            <Settings />
+          </Link>
+        </Button>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="ml-auto"
           aria-label="Sign out"
           title="Sign out"
           onClick={() => signOut.mutate()}

@@ -30,7 +30,11 @@ export const CATEGORY_NAMES: Record<Category | 'unsorted', string> = {
 };
 
 /** Why a message is where it is, in words. */
-export function sortedBecause(rule: string | null, setBy: string | null): string {
+export function sortedBecause(
+  rule: string | null,
+  setBy: string | null,
+  confidence: number | null = null,
+): string {
   if (setBy === 'user') return 'You chose this category';
   switch (rule) {
     case 'vip':
@@ -58,8 +62,10 @@ export function sortedBecause(rule: string | null, setBy: string | null): string
     case 'gmail-spam':
       return 'Gmail marked it as spam';
     case 'model':
-      return 'Sorted by the local model';
+      return confidence === null
+        ? 'Sorted by the local model'
+        : `Sorted by the local model (${Math.round(confidence * 100)}% sure)`;
     default:
-      return 'No rule matched yet';
+      return confidence === null ? 'No rule matched yet' : 'The local model wasn’t sure';
   }
 }

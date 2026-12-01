@@ -57,6 +57,29 @@ export interface SyncStatus {
   };
 }
 
+export interface Settings {
+  model: string;
+  confidenceThreshold: number;
+  retentionMonths: number;
+  modelStatus: {
+    ready: string | null;
+    checkedAt: string | null;
+    problem: { code: string; message: string } | null;
+  };
+}
+
+export interface Learned {
+  senderRules: Array<{ match: string; category: Category; createdAt: string }>;
+  examples: Array<{
+    id: number;
+    fromName: string;
+    fromAddress: string;
+    subject: string;
+    category: Category;
+    createdAt: string;
+  }>;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -104,4 +127,15 @@ export const api = {
     request<{ unarchived: number }>('/messages/unarchive', 'POST', { ids }),
   setCategory: (ids: string[], category: Category | null) =>
     request<{ updated: number }>('/messages/category', 'POST', { ids, category }),
+  settings: () => request<Settings>('/settings'),
+  saveSettings: (changes: Partial<Omit<Settings, 'modelStatus'>>) =>
+    request<Settings>('/settings', 'POST', changes),
+  learned: () => request<Learned>('/learned'),
+  addSenderRule: (match: string, category: Category) =>
+    request<{ moved: number }>('/sender-rules', 'POST', { match, category }),
+  removeSenderRule: (match: string) =>
+    request<{ moved: number }>('/sender-rules/remove', 'POST', { match }),
+  saveExample: (messageId: string) =>
+    request<{ saved: boolean }>('/examples', 'POST', { messageId }),
+  removeExample: (id: number) => request<{ removed: boolean }>('/examples/remove', 'POST', { id }),
 };

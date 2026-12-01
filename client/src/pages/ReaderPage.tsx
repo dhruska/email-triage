@@ -95,7 +95,12 @@ export function ReaderPage() {
                 dateStyle: 'medium',
                 timeStyle: 'short',
               })}
-              {summary && <> · {sortedBecause(summary.categoryRule, summary.categorySetBy)}</>}
+              {summary && (
+                <>
+                  {' '}
+                  · {sortedBecause(summary.categoryRule, summary.categorySetBy, summary.confidence)}
+                </>
+              )}
             </p>
             {data.attachments.length > 0 && (
               <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
