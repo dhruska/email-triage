@@ -56,7 +56,7 @@ Use the Gmail API with the `gmail.modify` scope. It can read, label and archive 
 - **Sync:** Every minute, poll `users.history.list` from the last saved `historyId`. If the history has a gap, fall back to a full inbox list. No Pub/Sub needed.
 - **Backfill:** On first run, classify everything in the inbox. Separately, scan only the headers (`format=metadata`) of the last 90 days to count mail per sender for the unsubscribe queue.
 - **Shows up in Gmail:** Each category becomes a Gmail label under one parent (`Triage/Recruiter` and so on). Archiving removes the `INBOX` label. Changes made in Gmail come back in the next sync.
-- **Reading:** Opening an email fetches the full message from Gmail and shows it in a sandboxed frame. Remote images are blocked by default to stop tracking pixels.
+- **Reading:** Opening an email fetches the full message from Gmail and shows it in a sandboxed frame. Remote images are blocked by default to stop tracking pixels. Opening an email marks it read in Gmail, as the Gmail app does.
 
 ### Quota and cost
 
@@ -178,7 +178,7 @@ Receipts can be sent to a budgeting app as suggested transactions. It's off unle
 | Gmail refresh token                             | Only in the macOS Keychain                                                 |
 
 - Ollama listens on localhost only, and nothing calls a cloud model.
-- The app is reachable only on the tailnet, and only after signing in.
+- The app is reachable only on the tailnet, and only after signing in. Tailscale's access rules limit its Service to the owner's own user, and the server refuses requests addressed to any host name but its own.
 - Its Postgres user can read only its own database.
 - Backups hold the same trimmed-down data and nothing more.
 - Logs never include message text.

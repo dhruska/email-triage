@@ -11,10 +11,17 @@
   ],
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
+    "dev": "npm run dev -w server",
     "build": "npm run build --workspaces",
+    "start": "NODE_ENV=production node server/dist/index.js",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "npm run test --workspaces",
+    "pretest": "npm run db:migrate:test",
+    "db:generate": "npm run db:generate -w server",
+    "db:migrate": "npm run db:migrate -w server",
+    "db:migrate:test": "npm run db:migrate:test -w server",
+    "set-password": "npm run set-password -w server",
     "gmail:sign-in": "npm run gmail:sign-in -w server",
     "gmail:inbox": "npm run gmail:inbox -w server",
     "gmail:sign-out": "npm run gmail:sign-out -w server"
