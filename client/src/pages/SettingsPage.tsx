@@ -37,6 +37,11 @@ const ALERT_SWITCHES = [
     name: 'Marked priority by the model',
     help: 'A real person with a deadline or a direct question.',
   },
+  {
+    key: 'alertRecruiter',
+    name: 'Recruiter match',
+    help: 'Recruiter outreach that meets your criteria, below. Off until you set some.',
+  },
 ] as const;
 
 /** Digest times, alerts, the model and retention; a form that saves only what changed. */
@@ -52,7 +57,19 @@ function SettingsForm({ settings }: { settings: Settings }) {
     alertSecurity: settings.alertSecurity,
     alertBills: settings.alertBills,
     alertPriority: settings.alertPriority,
+    alertRecruiter: settings.alertRecruiter,
   });
+  const [minPay, setMinPay] = useState(settings.recruiterMinPay?.toString() ?? '');
+  const [currency, setCurrency] = useState(settings.recruiterCurrency);
+  const [places, setPlaces] = useState(settings.recruiterLocations);
+  const [newPlace, setNewPlace] = useState('');
+  const [remoteOk, setRemoteOk] = useState(settings.recruiterRemoteOk);
+
+  function addPlace() {
+    const place = newPlace.trim();
+    if (place && !places.includes(place)) setPlaces([...places, place]);
+    setNewPlace('');
+  }
   const [billDays, setBillDays] = useState(String(settings.billDueDays));
 
   const save = useMutation({
@@ -77,6 +94,18 @@ function SettingsForm({ settings }: { settings: Settings }) {
       if (alerts[key] !== settings[key]) changes[key] = alerts[key];
     }
     if (Number(billDays) !== settings.billDueDays) changes.billDueDays = Number(billDays);
+    const pay = minPay.trim() === '' ? null : Number(minPay);
+    if (pay !== settings.recruiterMinPay) changes.recruiterMinPay = pay;
+    if (currency.trim().toUpperCase() !== settings.recruiterCurrency) {
+      changes.recruiterCurrency = currency.trim().toUpperCase();
+    }
+    // A place typed but not yet added counts too.
+    const allPlaces =
+      newPlace.trim() && !places.includes(newPlace.trim()) ? [...places, newPlace.trim()] : places;
+    if (allPlaces.join('\n') !== settings.recruiterLocations.join('\n')) {
+      changes.recruiterLocations = allPlaces;
+    }
+    if (remoteOk !== settings.recruiterRemoteOk) changes.recruiterRemoteOk = remoteOk;
     if (Object.keys(changes).length > 0) save.mutate(changes);
   }
 
@@ -156,6 +185,102 @@ function SettingsForm({ settings }: { settings: Settings }) {
             From 1 to 14. A bill alerts this many days ahead, until the end of its due date.
           </p>
         </div>
+      </Section>
+
+      <Section title="Recruiter criteria">
+        <p className="text-sm text-muted-foreground">
+          For “Recruiter match” alerts. With none set, recruiter mail never alerts. A match needs
+          every criterion you set, and stated pay.{' '}
+          <Link to="/recruiters" className="text-foreground underline">
+            Open the recruiter log
+          </Link>
+        </p>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="min-pay">Minimum pay per year</Label>
+            <Input
+              id="min-pay"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              placeholder="Not set"
+              value={minPay}
+              onChange={(event) => setMinPay(event.target.value)}
+              className="w-40"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="currency">Currency</Label>
+            <Input
+              id="currency"
+              maxLength={3}
+              value={currency}
+              onChange={(event) => setCurrency(event.target.value)}
+              className="w-20 uppercase"
+            />
+          </div>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Compared with the top of the range. Hourly pay counts as 2,080 hours a year. Pay in
+          another currency counts as not stated.
+        </p>
+        <div className="space-y-2">
+          <Label htmlFor="new-place">Locations that suit</Label>
+          <div className="flex gap-2">
+            <Input
+              id="new-place"
+              placeholder="Such as Seattle"
+              maxLength={60}
+              value={newPlace}
+              onChange={(event) => setNewPlace(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  addPlace();
+                }
+              }}
+            />
+            <Button type="button" variant="outline" onClick={addPlace} disabled={!newPlace.trim()}>
+              <Plus /> Add
+            </Button>
+          </div>
+          {places.length > 0 && (
+            <ul className="flex flex-wrap gap-2">
+              {places.map((place) => (
+                <li
+                  key={place}
+                  className="flex items-center gap-1 rounded-full border bg-card py-0.5 pr-1 pl-3 text-sm"
+                >
+                  {place}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remove ${place}`}
+                    onClick={() => setPlaces(places.filter((p) => p !== place))}
+                  >
+                    <X />
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
+            checked={remoteOk}
+            onChange={(event) => setRemoteOk(event.target.checked)}
+          />
+          <span>
+            <span className="font-medium">Remote is fine</span>
+            <span className="block text-muted-foreground">
+              A remote role matches wherever it’s based.
+            </span>
+          </span>
+        </label>
       </Section>
 
       <Section title="Local model">

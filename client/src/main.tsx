@@ -10,6 +10,7 @@ import { DigestPage } from './pages/DigestPage';
 import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
 import { ReaderPage } from './pages/ReaderPage';
+import { RecruitersPage } from './pages/RecruitersPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UnsubscribePage } from './pages/UnsubscribePage';
 
@@ -29,6 +30,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="inbox" element={<InboxPage />} />
             <Route path="m/:id" element={<ReaderPage />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="recruiters" element={<RecruitersPage />} />
             <Route path="unsubscribe" element={<UnsubscribePage />} />
           </Route>
         </Routes>

@@ -30,7 +30,7 @@ export interface Inbox {
 }
 
 /** Why an email is on the Priority strip. */
-export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority';
+export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority' | 'recruiter-match';
 
 /**
  * Groups the digest suggests clearing, in its order: mail from senders you unsubscribed from, then
@@ -83,6 +83,49 @@ export interface Digest {
   spam: number;
 }
 
+export interface RecruiterPay {
+  min: number | null;
+  max: number | null;
+  currency: string;
+  period: 'year' | 'month' | 'hour';
+}
+
+/** Job details, each null when the email didn't say. Matches server/src/model/classification.ts. */
+export interface RecruiterDetails {
+  company: string | null;
+  role: string | null;
+  level: string | null;
+  pay: RecruiterPay | null;
+  location: string | null;
+  remote: boolean | null;
+}
+
+export interface RecruiterRow {
+  threadId: string;
+  /** The newest email in the conversation. */
+  messageId: string;
+  fromName: string;
+  fromAddress: string;
+  subject: string;
+  receivedAt: string;
+  emails: number;
+  inInbox: boolean;
+  details: RecruiterDetails;
+  edited: boolean;
+  reading: boolean;
+  match:
+    | { matches: true }
+    | { matches: false; because: 'no-criteria' | 'no-pay' | 'pay-too-low' | 'location' };
+}
+
+export interface RecruiterFilters {
+  q?: string;
+  match?: boolean;
+  remote?: boolean;
+  pay?: boolean;
+  inbox?: boolean;
+}
+
 export interface MessageContent {
   id: string;
   subject: string;
@@ -123,6 +166,12 @@ export interface Settings {
   alertBills: boolean;
   alertPriority: boolean;
   billDueDays: number;
+  alertRecruiter: boolean;
+  /** Recruiter criteria: minimum pay per year, or null when not set. */
+  recruiterMinPay: number | null;
+  recruiterCurrency: string;
+  recruiterLocations: string[];
+  recruiterRemoteOk: boolean;
   modelStatus: {
     ready: string | null;
     checkedAt: string | null;
@@ -203,6 +252,19 @@ export const api = {
   digest: () => request<Digest>('/digest'),
   dismissAlerts: (ids: string[]) =>
     request<{ dismissed: number }>('/alerts/dismiss', 'POST', { ids }),
+  recruiters: (filters: RecruiterFilters) => {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value === true) query.set(key, 'true');
+      else if (typeof value === 'string' && value.trim()) query.set(key, value.trim());
+    }
+    const search = query.toString();
+    return request<{ rows: RecruiterRow[]; total: number; criteriaSet: boolean }>(
+      `/recruiters${search ? `?${search}` : ''}`,
+    );
+  },
+  saveRecruiterDetails: (messageId: string, details: RecruiterDetails) =>
+    request<{ saved: boolean }>('/recruiters/details', 'POST', { messageId, details }),
   unsubscribeQueue: () => request<UnsubscribeQueue>('/unsubscribe'),
   unsubscribe: (address: string) => request<UnsubscribeResult>('/unsubscribe', 'POST', { address }),
   unsubscribeDone: (address: string, method: 'link' | 'mailto') =>

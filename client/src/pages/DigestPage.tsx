@@ -50,6 +50,8 @@ function reasonLabel(reason: AlertReason, message: MessageSummary): string {
       return message.deadline ? dueLabel(message.deadline) : 'Bill due';
     case 'priority':
       return 'Priority';
+    case 'recruiter-match':
+      return 'Recruiter match';
   }
 }
 

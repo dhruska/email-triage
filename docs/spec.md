@@ -130,7 +130,7 @@ The model never triggers an action, so an email that tries to talk it into a cat
 | Digest (home)     | A Priority strip, counts by category since the last digest, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Morning and evening editions at configurable times. Worked out live from inbox mail whenever it's opened; nothing is saved |
 | Inbox             | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read                                                                                                                                                                         |
 | Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                                   |
-| Recruiter log     | Company, role, level, pay, location, remote-friendly or not, and date; filterable, each row linking to its email                                                                                                                                                                             |
+| Recruiter log     | Every Recruiter email, archived ones too, one row per conversation: company, role, level, pay, location, remote or not, and date. Filterable, each row linking to its email, with details correctable by hand. Not a tab: it opens from the Inbox's Recruiter category and from Settings     |
 | Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                                   |
 | Settings          | VIP senders, sender rules, alert rules, recruiter criteria, digest times, model, retention                                                                                                                                                                                                   |
 
@@ -152,13 +152,15 @@ Spam never goes in the queue, because unsubscribing from real spam confirms the 
 
 Alerts appear in the Priority strip at the top of the Digest. Each kind can be turned off in Settings. An alert lasts until the email leaves the inbox or is dismissed; reading it doesn't clear it.
 
-| Trigger              | Rule                                                                                                                                                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VIP sender           | Any sender on the VIP list (empty by default)                                                                                                                                                               |
-| Security alert       | A new sign-in or password reset. Verification and two-factor codes don't alert, since you asked for them                                                                                                    |
-| Bill due soon        | A due date within 3 days (a setting, 1–14), until the end of the due date                                                                                                                                   |
-| Recruiter match      | Milestone 6. Meets the recruiter criteria: `{ minPay, locations[], remoteOk }`. No criteria are set by default. Outreach that doesn't state pay gets no alert, but stays in the log with pay marked unknown |
-| Model marks priority | A real person with a deadline or a direct question                                                                                                                                                          |
+| Trigger              | Rule                                                                                                                                                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VIP sender           | Any sender on the VIP list (empty by default)                                                                                                                                                                                     |
+| Security alert       | A new sign-in or password reset. Verification and two-factor codes don't alert, since you asked for them                                                                                                                          |
+| Bill due soon        | A due date within 3 days (a setting, 1–14), until the end of the due date                                                                                                                                                         |
+| Recruiter match      | Meets the recruiter criteria: minimum yearly pay in one currency, places, and whether remote is fine. No criteria are set by default. Outreach that doesn't state pay gets no alert, but stays in the log with pay marked unknown |
+| Model marks priority | A real person with a deadline or a direct question                                                                                                                                                                                |
+
+**Recruiter criteria.** A match needs every criterion that's set, and stated pay. Pay is compared per year using the top of the range: hourly pay counts as 2,080 hours, monthly as 12 months. Pay in a currency other than the one chosen counts as not stated, since converting would mean asking an outside service. A place matches when the job's location mentions it, ignoring case. With "remote is fine" on, a remote role matches wherever it's based. Details corrected by hand are used as they are and never overwritten by the model.
 
 ## Budgeting-app integration (optional)
 
@@ -221,7 +223,7 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 3. **Local model:** Ollama, model-based sorting, the Unsorted list, learning from corrections, settings for the model and retention, and clearing summaries and snippets of archived mail after the retention period.
 4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for VIP senders, sender rules, alerts and digest times. Recruiter-match alerts come with the recruiter criteria in Milestone 6.
 5. **Unsubscribe queue:** the queue from stored inbox mail (no All Mail scan), one-click unsubscribe with its safety checks, and the follow-up check.
-6. **Recruiter log:** extracted details, filters, the recruiter criteria setting, and recruiter-match alerts.
+6. **Recruiter log:** extracted details (read again for mail moved to Recruiter by hand), corrections by hand, filters, the recruiter criteria setting, and recruiter-match alerts.
 7. **Budgeting-app integration:** the webhook, the Amazon and Venmo parsers, and the Receipts screen.
 8. **Push notifications** for Priority alerts.
 9. **Auto-send** for trusted receipt parsers.

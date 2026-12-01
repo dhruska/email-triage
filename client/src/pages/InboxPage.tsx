@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import { Archive, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 
 const GROUP_ORDER: Array<Category | 'unsorted'> = [
   ...CATEGORIES.filter((c) => c !== 'spam'),
@@ -98,6 +98,16 @@ export function InboxPage() {
           </button>
         ))}
       </nav>
+
+      {filter === 'recruiter' && (
+        <p className="px-4 pb-3 text-sm text-muted-foreground">
+          See every recruiter message, including archived ones, in the{' '}
+          <Link to="/recruiters" className="text-foreground underline">
+            recruiter log
+          </Link>
+          .
+        </p>
+      )}
 
       {inbox.isPending && <p className="px-4 py-8 text-center text-muted-foreground">Loading…</p>}
       {inbox.isError && (
