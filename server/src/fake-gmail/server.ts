@@ -13,6 +13,8 @@ let mailbox = createMailbox();
 let delivered = 0;
 /** One-click unsubscribe links the app sent, newest last. */
 let oneClicks: string[] = [];
+/** Push notifications the app sent, standing in for Apple's push service. Encrypted, so only sizes. */
+let pushes: Array<{ path: string; bytes: number; signed: boolean; encrypted: boolean }> = [];
 
 function createMailbox() {
   const box = new FakeMailbox();
@@ -43,6 +45,7 @@ const server = createServer(async (request, response) => {
           mailbox = createMailbox();
           delivered = 0;
           oneClicks = [];
+          pushes = [];
           return send(200, { size: mailbox.size });
         case '/control/deliver': {
           delivered += 1;
@@ -73,6 +76,21 @@ const server = createServer(async (request, response) => {
 
     if (url.pathname === '/control/labels' && request.method === 'GET') {
       return send(200, { labels: mailbox.labels(String(url.searchParams.get('id'))) });
+    }
+    // A stand-in for a push service: it records each notification and accepts it, as Apple does.
+    if (url.pathname.startsWith('/push/') && request.method === 'POST') {
+      const raw = await body(request);
+      if (url.pathname === '/push/gone') return send(410, {});
+      pushes.push({
+        path: url.pathname,
+        bytes: raw.length,
+        signed: String(request.headers.authorization ?? '').startsWith('vapid '),
+        encrypted: request.headers['content-encoding'] === 'aes128gcm',
+      });
+      return send(201, {});
+    }
+    if (url.pathname === '/control/pushes' && request.method === 'GET') {
+      return send(200, { pushes });
     }
     if (url.pathname === '/control/one-clicks' && request.method === 'GET') {
       return send(200, { links: oneClicks });

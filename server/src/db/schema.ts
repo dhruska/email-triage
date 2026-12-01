@@ -97,6 +97,8 @@ export const messages = pgTable(
     recruiterStatus: text('recruiter_status'),
     /** The user corrected the recruiter details by hand; the model never overwrites them. */
     recruiterEdited: boolean('recruiter_edited').notNull().default(false),
+    /** When its Priority alert was sent as a push notification, so it's sent only once. */
+    pushedAt: timestamp('pushed_at', tz),
     /** When its Priority alert was dismissed; the email stays in the inbox. */
     alertDismissedAt: timestamp('alert_dismissed_at', tz),
   },
@@ -188,4 +190,21 @@ export const unsubscribeSenders = pgTable('unsubscribe_senders', {
   decidedAt: timestamp('decided_at', tz).notNull().defaultNow(),
   /** When a snooze ends and the sender returns to the queue. */
   snoozedUntil: timestamp('snoozed_until', tz),
+});
+
+/**
+ * Devices that get push notifications: the push address and encryption keys their browser gave.
+ * Each belongs to the sign-in that turned it on, so signing out of that device turns it off.
+ */
+export const pushDevices = pgTable('push_devices', {
+  id: serial().primaryKey(),
+  /** The push service address, such as https://web.push.apple.com/…; unique per device. */
+  endpoint: text().notNull().unique(),
+  p256dh: text().notNull(),
+  auth: text().notNull(),
+  /** Such as "iPhone", from the browser; shown in Settings. */
+  name: text().notNull().default(''),
+  sessionIdHash: text('session_id_hash').references(() => sessions.idHash, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', tz).notNull().defaultNow(),
+  lastUsedAt: timestamp('last_used_at', tz),
 });

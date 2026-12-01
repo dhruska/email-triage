@@ -39,6 +39,14 @@ describe('settings', () => {
       recruiterCurrency: 'USD',
       recruiterLocations: [],
       recruiterRemoteOk: false,
+      pushVip: true,
+      pushSecurity: true,
+      pushBills: true,
+      pushPriority: true,
+      pushRecruiter: true,
+      quietHours: false,
+      quietStart: '22:00',
+      quietEnd: '07:00',
       modelStatus: { ready: 'qwen3.6:35b', checkedAt: '2026-12-01T12:00:00.000Z', problem: null },
     });
   });

@@ -48,6 +48,18 @@ export function getFakeGmailUrl(): string | undefined {
   return url.endsWith('/') ? url : `${url}/`;
 }
 
+/**
+ * Who runs this server, which push services ask for in each request's signature (RFC 8292): a
+ * mailto: or https: address. Defaults to a placeholder, so nothing about the owner is sent.
+ */
+export function getPushContact(): string {
+  const contact = process.env.PUSH_CONTACT?.trim() || 'mailto:email-triage@example.com';
+  if (!/^(mailto:[^\s@]+@[^\s@]+|https:\/\/\S+)$/.test(contact)) {
+    throw new Error('PUSH_CONTACT must be a mailto: or https: address.');
+  }
+  return contact;
+}
+
 /** Folders that nightly backups go to, separated by colons; see docs/self-hosting.md. */
 export const getBackupDirsSetting = () => process.env.BACKUP_DIRS;
 

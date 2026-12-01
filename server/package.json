@@ -34,11 +34,13 @@
     "google-auth-library": "11.3.4",
     "html-to-text": "10.0.1",
     "ollama": "0.6.4",
-    "postgres": "4.2.0"
+    "postgres": "4.2.0",
+    "web-push": "3.6.7"
   },
   "devDependencies": {
     "@types/html-to-text": "9.0.4",
     "@types/node": "26.6.11",
+    "@types/web-push": "3.6.4",
     "drizzle-kit": "0.31.11",
     "msw": "3.0.8",
     "tsx": "4.23.15",

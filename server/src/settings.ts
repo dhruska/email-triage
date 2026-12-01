@@ -33,6 +33,16 @@ export interface AppSettings {
   recruiterLocations: string[];
   /** A remote role suits wherever it's based. */
   recruiterRemoteOk: boolean;
+  /** Which kinds of Priority alert also send a push notification. */
+  pushVip: boolean;
+  pushSecurity: boolean;
+  pushBills: boolean;
+  pushPriority: boolean;
+  pushRecruiter: boolean;
+  /** Notifications wait during quiet hours (HH:MM, may cross midnight) and arrive together after. */
+  quietHours: boolean;
+  quietStart: string;
+  quietEnd: string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -51,6 +61,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recruiterCurrency: 'USD',
   recruiterLocations: [],
   recruiterRemoteOk: false,
+  pushVip: true,
+  pushSecurity: true,
+  pushBills: true,
+  pushPriority: true,
+  pushRecruiter: true,
+  quietHours: false,
+  quietStart: '22:00',
+  quietEnd: '07:00',
 };
 
 const KEYS: Record<keyof AppSettings, string> = {
@@ -69,6 +87,14 @@ const KEYS: Record<keyof AppSettings, string> = {
   recruiterCurrency: 'recruiter_currency',
   recruiterLocations: 'recruiter_locations',
   recruiterRemoteOk: 'recruiter_remote_ok',
+  pushVip: 'push_vip',
+  pushSecurity: 'push_security',
+  pushBills: 'push_bills',
+  pushPriority: 'push_priority',
+  pushRecruiter: 'push_recruiter',
+  quietHours: 'quiet_hours',
+  quietStart: 'quiet_start',
+  quietEnd: 'quiet_end',
 };
 
 export const MAX_LOCATIONS = 20;
@@ -96,6 +122,8 @@ export function settingProblem<K extends keyof AppSettings>(
         : 'Choose between 1 and 120 months.';
     case 'digestMorning':
     case 'digestEvening':
+    case 'quietStart':
+    case 'quietEnd':
       return typeof value === 'string' && TIME.test(value)
         ? null
         : 'Enter a time as hours and minutes, such as 07:00.';
@@ -105,6 +133,12 @@ export function settingProblem<K extends keyof AppSettings>(
     case 'alertPriority':
     case 'alertRecruiter':
     case 'recruiterRemoteOk':
+    case 'pushVip':
+    case 'pushSecurity':
+    case 'pushBills':
+    case 'pushPriority':
+    case 'pushRecruiter':
+    case 'quietHours':
       return typeof value === 'boolean' ? null : 'Choose on or off.';
     case 'recruiterMinPay':
       return value === null ||
@@ -137,9 +171,12 @@ export function settingProblem<K extends keyof AppSettings>(
 
 /** Checks settings that depend on each other, once each is fine on its own. */
 export function settingsProblem(values: AppSettings): string | null {
-  return values.digestMorning < values.digestEvening
-    ? null
-    : 'The morning digest has to come before the evening one.';
+  if (values.digestMorning >= values.digestEvening) {
+    return 'The morning digest has to come before the evening one.';
+  }
+  if (values.quietStart === values.quietEnd)
+    return 'Quiet hours need to start and end at different times.';
+  return null;
 }
 
 /** How a setting is stored as text: lists one item per line, an empty value as ''. */
@@ -183,9 +220,13 @@ export async function getAppSettings(db: Db): Promise<AppSettings> {
     SETTING_NAMES.map((name) => [name, parse(name, stored.get(KEYS[name]))]),
   ) as unknown as AppSettings;
   // Times saved one at a time could cross; fall back to the defaults rather than a broken digest.
-  if (settingsProblem(values)) {
+  if (values.digestMorning >= values.digestEvening) {
     values.digestMorning = DEFAULT_SETTINGS.digestMorning;
     values.digestEvening = DEFAULT_SETTINGS.digestEvening;
+  }
+  if (values.quietStart === values.quietEnd) {
+    values.quietStart = DEFAULT_SETTINGS.quietStart;
+    values.quietEnd = DEFAULT_SETTINGS.quietEnd;
   }
   return values;
 }

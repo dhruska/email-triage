@@ -113,3 +113,39 @@ export function createKeychain(run: RunSecurity = runSecurity, service = KEYCHAI
 }
 
 export type Keychain = ReturnType<typeof createKeychain>;
+
+/**
+ * Another secret kept in the login Keychain under the app's name, such as the push signing key.
+ * Like the Gmail sign-in, the value goes to `security` on its input, never as an argument. The
+ * value is base64, so it has no spaces or quotes to escape.
+ */
+export function createKeychainSecret(
+  account: string,
+  run: RunSecurity = runSecurity,
+  service = KEYCHAIN_SERVICE,
+) {
+  const item = ['-s', service, '-a', account];
+
+  async function load(): Promise<string | null> {
+    const result = await run(['find-generic-password', ...item, '-w']);
+    if (result.code === NOT_FOUND) return null;
+    if (result.code !== 0)
+      throw new UserError('Couldn’t read from the Keychain. Is the Mac unlocked?');
+    const value = result.stdout.trim();
+    keepSecret(value);
+    return value;
+  }
+
+  async function save(value: string): Promise<void> {
+    if (!/^[A-Za-z0-9+/=_-]+$/.test(value)) throw new Error('Keychain values must be base64.');
+    keepSecret(value);
+    await run(['-i'], `add-generic-password -U -s "${service}" -a "${account}" -w "${value}"\n`);
+    if ((await load().catch(() => null)) !== value) {
+      throw new UserError('Couldn’t save to the Keychain. Is the Mac unlocked?');
+    }
+  }
+
+  return { load, save };
+}
+
+export type KeychainSecret = ReturnType<typeof createKeychainSecret>;

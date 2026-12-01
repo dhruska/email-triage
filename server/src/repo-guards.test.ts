@@ -104,8 +104,21 @@ describe('email text goes only to the local model, and only from the worker', ()
 describe('requests to addresses from emails go only through the one-click module', () => {
   it('sends HTTP requests only from known places', () => {
     // Google's and Ollama's libraries make their own requests; everything else is listed here.
-    const fetchers = sourceFiles().filter((file) => /\bfetch\s*\(/.test(code(file)));
-    expect(fetchers).toEqual(['server/src/unsubscribe/fake-one-click.ts']);
+    // Calling fetch, or picking up the global one to call later (`options.fetch ?? fetch`).
+    const fetchers = sourceFiles().filter((file) =>
+      /(^|[^.\w])fetch\s*\(|\?\?\s*(globalThis\.)?fetch\b|globalThis\.fetch\b/m.test(code(file)),
+    );
+    expect(fetchers.sort()).toEqual(
+      [
+        'server/src/model/ollama.ts', // the local model, only at its address on this Mac
+        'server/src/push/send.ts', // push notifications, only to the platforms' push services
+        'server/src/unsubscribe/fake-one-click.ts', // the fake Gmail, on this machine
+      ].sort(),
+    );
+    const pushers = sourceFiles().filter((file) =>
+      /^import\s+(?!type\b)[^;]*?from\s+['"]web-push['"]/m.test(code(file)),
+    );
+    expect(pushers.sort()).toEqual(['server/src/push/keys.ts', 'server/src/push/send.ts']);
     const httpImporters = sourceFiles().filter((file) =>
       /^import\s+(?!type\b)[^;]*?from\s+['"](node:)?(https?|http2|net|tls|undici)['"]/m.test(
         code(file),

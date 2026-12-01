@@ -2,9 +2,12 @@ import { createClassifier } from './classify/classifier.js';
 import { clearOldText } from './classify/retention.js';
 import { checkFollowUps } from './unsubscribe/follow-up.js';
 import { createDb } from './db/client.js';
-import { getDatabaseUrl, getFakeGmailUrl, getOllamaUrl } from './env.js';
+import { getDatabaseUrl, getFakeGmailUrl, getOllamaUrl, getPushContact } from './env.js';
 import { connectGmail, lazyGmail } from './gmail/connection.js';
-import { createKeychain } from './gmail/keychain.js';
+import { createKeychain, createKeychainSecret } from './gmail/keychain.js';
+import { loadOrCreateVapidKeys, memoryStore, VAPID_ACCOUNT } from './push/keys.js';
+import { notifyNewAlerts } from './push/notify.js';
+import { sendPush } from './push/send.js';
 import { createRateLimiter, WORKER_UNITS_PER_MINUTE } from './gmail/rate-limiter.js';
 import { createModelClient } from './model/ollama.js';
 import { resortStoredMessages } from './sync/store.js';
@@ -67,11 +70,35 @@ log(`Sorting with Ollama at ${ollamaUrl}`);
 const resorted = await resortStoredMessages(db);
 if (resorted > 0) log(`Sorted ${resorted} stored message(s) again with the current rules`);
 
+// Push signing keys: the Keychain's, or throwaway ones that go to the fake Gmail's push service.
+const pushKeys = fakeGmailUrl ? memoryStore() : createKeychainSecret(VAPID_ACCOUNT);
+const pushContact = getPushContact();
+
+/** Sends notifications for Priority alerts that appeared since the last minute. */
+async function notify() {
+  try {
+    const { notified } = await notifyNewAlerts(db, {
+      now: new Date(),
+      send: async (device, message) =>
+        sendPush(device, message, {
+          keys: await loadOrCreateVapidKeys(pushKeys),
+          contact: pushContact,
+          fakeOrigin: fakeGmailUrl,
+        }),
+    });
+    if (notified > 0) log(`Sent notifications for ${notified} Priority alert(s)`);
+  } catch (error) {
+    log(`Couldn’t send notifications (${error instanceof Error ? error.name : 'error'})`);
+  }
+}
+
 async function syncLoop() {
   let lastCleared = 0;
   while (!stopping) {
     const result = await worker.tick();
     if (result && result.fetched > 0) wakeClassifier?.();
+    // New alerts, including ones the model found last minute and bills newly due.
+    await notify();
     // Once a day: clear the summaries and snippets of mail archived past the retention period,
     // and check whether senders you unsubscribed from are still sending.
     if (Date.now() - lastCleared > DAY_MS) {

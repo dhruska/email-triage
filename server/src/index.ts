@@ -5,6 +5,7 @@ import {
   getApiPort,
   getDatabaseUrl,
   getFakeGmailUrl,
+  getPushContact,
   getHost,
   getPublicUrl,
   getSecureCookies,
@@ -14,6 +15,8 @@ import { connectGmail, lazyGmail } from './gmail/connection.js';
 import { createKeychain } from './gmail/keychain.js';
 import { createRateLimiter } from './gmail/rate-limiter.js';
 import { fakeOneClick } from './unsubscribe/fake-one-click.js';
+import { createKeychainSecret } from './gmail/keychain.js';
+import { memoryStore, VAPID_ACCOUNT } from './push/keys.js';
 
 /** The app's live reads share Gmail's per-user quota with the worker, which keeps to 5,000. */
 const APP_UNITS_PER_MINUTE = 900;
@@ -34,6 +37,12 @@ const app = buildApp(db, {
   gmail,
   // With the fake Gmail, one-click unsubscribes are recorded by it rather than sent anywhere.
   ...(fakeGmailUrl && { unsubscribe: { oneClick: fakeOneClick(fakeGmailUrl) } }),
+  // Push signing keys live in the Keychain; with the fake Gmail, throwaway ones go to its fake push service.
+  push: {
+    keys: fakeGmailUrl ? memoryStore() : createKeychainSecret(VAPID_ACCOUNT),
+    contact: getPushContact(),
+    fakeOrigin: fakeGmailUrl,
+  },
   logger: true,
   secureCookies: getSecureCookies(),
   publicUrl: getPublicUrl(),

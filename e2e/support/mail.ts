@@ -80,7 +80,7 @@ export async function resetMail() {
   await ollamaControl('reset');
   const sql = postgres(testDatabaseUrl(), { onnotice: () => {} });
   try {
-    await sql`truncate messages, sync_state, vip_senders, sender_rules, learned_examples, unsubscribe_senders`;
+    await sql`truncate messages, sync_state, vip_senders, sender_rules, learned_examples, unsubscribe_senders, push_devices`;
     await sql`delete from settings where key <> 'password_hash'`;
   } finally {
     await sql.end();

@@ -8,7 +8,9 @@ import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
 import { registerDigestRoutes, type DigestOptions } from './routes/digest.js';
 import { registerLearningRoutes } from './routes/learning.js';
 import { registerMessageRoutes } from './routes/messages.js';
+import { registerPushRoutes, type PushRouteOptions } from './routes/push.js';
 import { registerRecruiterRoutes } from './routes/recruiters.js';
+import { memoryStore } from './push/keys.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerSyncRoutes } from './routes/sync.js';
 import { registerUnsubscribeRoutes, type UnsubscribeRouteOptions } from './routes/unsubscribe.js';
@@ -19,6 +21,8 @@ interface AppOptions extends AuthOptions {
   digest?: DigestOptions;
   /** How one-click unsubscribe requests are sent, and the clock; tests and the fake Gmail set them. */
   unsubscribe?: UnsubscribeRouteOptions;
+  /** Push notification keys and where they may go; tests use throwaway keys. */
+  push?: PushRouteOptions;
   logger?: boolean;
   /** Logs every request; production turns this off, so logs stay small. */
   logRequests?: boolean;
@@ -121,6 +125,11 @@ export function buildApp(db: Db, options: AppOptions = {}) {
   registerSettingsRoutes(app, db);
   registerVipRoutes(app, db);
   registerRecruiterRoutes(app, db);
+  registerPushRoutes(
+    app,
+    db,
+    options.push ?? { keys: memoryStore(), contact: 'mailto:email-triage@example.com' },
+  );
   registerDigestRoutes(app, db, options.digest);
   registerUnsubscribeRoutes(app, db, options.gmail ?? notConnected, options.unsubscribe);
 
