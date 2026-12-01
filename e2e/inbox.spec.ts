@@ -16,10 +16,10 @@ test('groups the inbox by category, with counts, and filters it', async ({ page 
     page.getByRole('region', { name: 'Unsorted' }).getByText('Dinner Saturday?'),
   ).toBeVisible();
 
-  await page.getByRole('button', { name: /^Newsletters & promos 6$/ }).click();
+  await page.getByRole('button', { name: /^Newsletters & promos 10$/ }).click();
   await expect(page).toHaveURL(/\?c=newsletters$/);
   await expect(page.getByRole('main').getByRole('region')).toHaveCount(1);
-  await expect(page.getByTestId('message-row')).toHaveCount(6);
+  await expect(page.getByTestId('message-row')).toHaveCount(10);
 
   await page.getByRole('button', { name: /^All \d+$/ }).click();
   await expect(page.getByRole('region', { name: 'Security' })).toBeVisible();

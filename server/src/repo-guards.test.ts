@@ -101,6 +101,34 @@ describe('email text goes only to the local model, and only from the worker', ()
   });
 });
 
+describe('requests to addresses from emails go only through the one-click module', () => {
+  it('sends HTTP requests only from known places', () => {
+    // Google's and Ollama's libraries make their own requests; everything else is listed here.
+    const fetchers = sourceFiles().filter((file) => /\bfetch\s*\(/.test(code(file)));
+    expect(fetchers).toEqual(['server/src/unsubscribe/fake-one-click.ts']);
+    const httpImporters = sourceFiles().filter((file) =>
+      /^import\s+(?!type\b)[^;]*?from\s+['"](node:)?(https?|http2|net|tls|undici)['"]/m.test(
+        code(file),
+      ),
+    );
+    expect(httpImporters.sort()).toEqual(
+      [
+        'server/src/fake-gmail/server.ts', // the fake Gmail, on this machine
+        'server/src/fake-ollama/server.ts', // the fake Ollama, on this machine
+        'server/src/gmail/loopback.ts', // receives Google's sign-in redirect on 127.0.0.1
+        'server/src/unsubscribe/one-click.ts', // one-click unsubscribe, with its checks
+      ].sort(),
+    );
+  });
+
+  it('keeps the address checks in the one-click request', () => {
+    const oneClick = code('server/src/unsubscribe/one-click.ts');
+    expect(oneClick).toMatch(/resolvePublic\(url\.hostname/);
+    expect(oneClick).toMatch(/lookup: pinned/);
+    expect(oneClick).toMatch(/checkLink\(link\)/);
+  });
+});
+
 describe('the repo holds only made-up email addresses', () => {
   it('uses example.com, example.org, example.net or .example for every address', () => {
     const allowed = /(^|\.)(example\.(com|org|net)|[a-z0-9-]+\.example)$/i;

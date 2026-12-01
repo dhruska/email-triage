@@ -166,3 +166,19 @@ export const learnedExamples = pgTable(
   },
   (table) => [index('learned_examples_created_idx').on(table.createdAt)],
 );
+
+/**
+ * What the user decided about a sender in the unsubscribe queue. Senders with no row are still
+ * waiting for a decision. No email text: just the address, the decision and when.
+ */
+export const unsubscribeSenders = pgTable('unsubscribe_senders', {
+  /** The sender's address, lowercased. */
+  address: text().primaryKey(),
+  /** unsubscribed, kept, snoozed, or ignoring (still sending 10 days after unsubscribing). */
+  status: text().notNull(),
+  /** How they were unsubscribed: one-click, link or mailto. */
+  method: text(),
+  decidedAt: timestamp('decided_at', tz).notNull().defaultNow(),
+  /** When a snooze ends and the sender returns to the queue. */
+  snoozedUntil: timestamp('snoozed_until', tz),
+});

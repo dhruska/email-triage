@@ -13,6 +13,7 @@ import {
 import { connectGmail, lazyGmail } from './gmail/connection.js';
 import { createKeychain } from './gmail/keychain.js';
 import { createRateLimiter } from './gmail/rate-limiter.js';
+import { fakeOneClick } from './unsubscribe/fake-one-click.js';
 
 /** The app's live reads share Gmail's per-user quota with the worker, which keeps to 5,000. */
 const APP_UNITS_PER_MINUTE = 900;
@@ -31,6 +32,8 @@ const gmail = lazyGmail(() =>
 );
 const app = buildApp(db, {
   gmail,
+  // With the fake Gmail, one-click unsubscribes are recorded by it rather than sent anywhere.
+  ...(fakeGmailUrl && { unsubscribe: { oneClick: fakeOneClick(fakeGmailUrl) } }),
   logger: true,
   secureCookies: getSecureCookies(),
   publicUrl: getPublicUrl(),

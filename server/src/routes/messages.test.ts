@@ -46,7 +46,7 @@ describe('GET /api/messages', () => {
       hasUnsubscribe: false,
     });
     expect(body.messages[0]).not.toHaveProperty('listUnsubscribe');
-    expect(body.counts).toMatchObject({ newsletters: 6, security: 3, unsorted: 7 });
+    expect(body.counts).toMatchObject({ newsletters: 10, security: 3, unsorted: 7 });
   });
 
   it('filters by category, including Unsorted', async () => {

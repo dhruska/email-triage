@@ -7,9 +7,23 @@ import type { FakeMailbox, FakeMessageInput } from './mailbox.js';
 
 const HOUR = 60 * 60 * 1000;
 
+/**
+ * Bulk-mail headers, signed by the list's domain as Gmail would report it. When the sender's own
+ * domain differs (Deals at Acme sends from store.example.com), the signature doesn't match the
+ * sender, so one-click isn't trusted, as with a forged email.
+ */
 const unsubscribe = (list: string) => ({
   'List-Unsubscribe': `<https://${list}.example.com/unsubscribe?u=made-up>, <mailto:unsubscribe@${list}.example.com>`,
   'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+  'List-Id': `${list} <${list}.example.com>`,
+  Precedence: 'bulk',
+  'Authentication-Results': `mx.google.com; dkim=pass header.i=@${list}.example.com header.s=s1 header.b=madeup; spf=pass smtp.mailfrom=bounce@${list}.example.com`,
+  'DKIM-Signature': `v=1; a=rsa-sha256; c=relaxed/relaxed; d=${list}.example.com; s=s1; h=from:to:subject:date:list-unsubscribe:list-unsubscribe-post; bh=madeup; b=madeup`,
+});
+
+/** A list that offers only an email address to unsubscribe, with no link. */
+const mailtoOnly = (list: string) => ({
+  'List-Unsubscribe': `<mailto:leave@${list}.example.com?subject=Unsubscribe>`,
   'List-Id': `${list} <${list}.example.com>`,
   Precedence: 'bulk',
 });
@@ -249,6 +263,47 @@ const SAMPLES: Array<[number, Omit<FakeMessageInput, 'receivedAt'>]> = [
       subject: 'Autopay scheduled for your card',
       text: 'Autopay of $318.27 is scheduled for December 2.',
       labels: ['INBOX', 'CATEGORY_UPDATES'],
+    },
+  ],
+  // Older mail, so the unsubscribe queue has senders with more than one email.
+  [
+    300,
+    {
+      from: 'Deals at Acme <deals@store.example.com>',
+      subject: 'Flash sale: two days only',
+      html: '<p>Two days of deals on everything.</p>',
+      labels: ['INBOX', 'CATEGORY_PROMOTIONS'],
+      headers: unsubscribe('deals'),
+    },
+  ],
+  [
+    400,
+    {
+      from: 'Gadget Hub <news@gadgethub.example.com>',
+      subject: 'Gadget Hub picks of the week',
+      html: '<p>This week’s picks.</p>',
+      labels: ['INBOX', 'UNREAD', 'CATEGORY_PROMOTIONS'],
+      headers: unsubscribe('gadgethub'),
+    },
+  ],
+  [
+    500,
+    {
+      from: 'Neighborhood News <news@neighbors.example.com>',
+      subject: 'Neighborhood News: street fair recap',
+      text: 'Photos and thanks from the street fair.',
+      labels: ['INBOX', 'UNREAD'],
+      headers: mailtoOnly('neighbors'),
+    },
+  ],
+  [
+    600,
+    {
+      from: 'Neighborhood News <news@neighbors.example.com>',
+      subject: 'Neighborhood News: fall cleanup day',
+      text: 'Join us for the fall cleanup.',
+      labels: ['INBOX', 'UNREAD'],
+      headers: mailtoOnly('neighbors'),
     },
   ],
 ];

@@ -11,6 +11,8 @@ import { sampleNewMessage, seedMailbox } from './seed.js';
 const port = Number(process.env.FAKE_GMAIL_PORT ?? 4741);
 let mailbox = createMailbox();
 let delivered = 0;
+/** One-click unsubscribe links the app sent, newest last. */
+let oneClicks: string[] = [];
 
 function createMailbox() {
   const box = new FakeMailbox();
@@ -40,6 +42,7 @@ const server = createServer(async (request, response) => {
         case '/control/reset':
           mailbox = createMailbox();
           delivered = 0;
+          oneClicks = [];
           return send(200, { size: mailbox.size });
         case '/control/deliver': {
           delivered += 1;
@@ -57,6 +60,10 @@ const server = createServer(async (request, response) => {
         case '/control/expire-history':
           mailbox.expireHistory();
           return send(200, {});
+        case '/control/one-click':
+          // Stands in for a sender's one-click unsubscribe page, recording the request.
+          oneClicks.push(String(data.link));
+          return send(200, {});
         case '/control/fail-next':
           mailbox.failNext(Number(data.status), String(data.reason), data.retryAfter as number);
           return send(200, {});
@@ -66,6 +73,9 @@ const server = createServer(async (request, response) => {
 
     if (url.pathname === '/control/labels' && request.method === 'GET') {
       return send(200, { labels: mailbox.labels(String(url.searchParams.get('id'))) });
+    }
+    if (url.pathname === '/control/one-clicks' && request.method === 'GET') {
+      return send(200, { links: oneClicks });
     }
     if (url.pathname === '/control/requests' && request.method === 'GET') {
       return send(200, { requests: mailbox.requests });

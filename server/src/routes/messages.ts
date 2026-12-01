@@ -1,14 +1,14 @@
 import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { CATEGORIES } from '../categories.js';
-import { UserError } from '../cli.js';
 import type { Db } from '../db/client.js';
 import { messages } from '../db/schema.js';
 import type { GmailClient } from '../gmail/api.js';
-import { RECONNECT_CODES, type LazyGmail } from '../gmail/connection.js';
+import type { LazyGmail } from '../gmail/connection.js';
 import { summaryColumns, toSummary } from '../messages/summary.js';
 import { setCategoryByHand } from '../sync/store.js';
 import { HttpError } from './http-error.js';
+import { withGmail as gmailCall } from './with-gmail.js';
 
 const UNSORTED = 'unsorted';
 const messageId = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } as const;
@@ -22,16 +22,7 @@ const idList = {
 } as const;
 
 export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyGmail) {
-  /** Runs a Gmail call, turning problems such as an expired sign-in into a clear 503. */
-  async function withGmail<T>(work: (client: GmailClient) => Promise<T>): Promise<T> {
-    try {
-      return await work(await gmail.get());
-    } catch (error) {
-      if (!(error instanceof UserError)) throw error;
-      if (error.code && RECONNECT_CODES.has(error.code)) gmail.reset();
-      throw new HttpError(503, error.message, error.code ?? 'GMAIL');
-    }
-  }
+  const withGmail = <T>(work: (client: GmailClient) => Promise<T>) => gmailCall(gmail, work);
 
   app.get<{ Querystring: { category?: string; limit?: number } }>(
     '/api/messages',

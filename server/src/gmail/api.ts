@@ -28,6 +28,24 @@ export const SYNCED_HEADERS = [
   'Auto-Submitted',
 ] as const;
 
+/** The headers one-click unsubscribe checks, read live just before it's used. */
+export const UNSUBSCRIBE_HEADERS = [
+  'From',
+  'List-Unsubscribe',
+  'List-Unsubscribe-Post',
+  'Authentication-Results',
+  'DKIM-Signature',
+] as const;
+
+export interface UnsubscribeHeaders {
+  fromAddress: string;
+  listUnsubscribe: string | null;
+  listUnsubscribePost: string | null;
+  /** Topmost first, as the email has them. */
+  authenticationResults: string[];
+  dkimSignatures: string[];
+}
+
 export interface InboxMessage {
   id: string;
   subject: string;
@@ -67,6 +85,13 @@ export interface GmailClientOptions {
 function header(message: gmail_v1.Schema$Message, name: string): string | null {
   const found = message.payload?.headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase());
   return found?.value?.trim() ?? null;
+}
+
+/** Every value of a header that can appear more than once, in the order the email has them. */
+function headerValues(message: gmail_v1.Schema$Message, name: string): string[] {
+  return (message.payload?.headers ?? [])
+    .filter((h) => h.name?.toLowerCase() === name.toLowerCase())
+    .flatMap((h) => (h.value ? [h.value] : []));
 }
 
 function toHeaders(message: gmail_v1.Schema$Message): MessageHeaders {
@@ -178,6 +203,30 @@ export function createGmailClient(auth: OAuth2Client, options: GmailClientOption
           }),
         );
         return toHeaders(data);
+      } catch (error) {
+        if (googleErrorDetails(error).status === 404) return null;
+        throw gmailError(error);
+      }
+    },
+
+    /** The headers one-click unsubscribe checks, or null if the message no longer exists. */
+    async unsubscribeHeaders(id: string): Promise<UnsubscribeHeaders | null> {
+      try {
+        const data = await rawCall(QUOTA_COST.messagesGetMetadata, () =>
+          api.users.messages.get({
+            userId: 'me',
+            id,
+            format: 'metadata',
+            metadataHeaders: [...UNSUBSCRIBE_HEADERS],
+          }),
+        );
+        return {
+          fromAddress: parseAddress(header(data, 'From') ?? '').address,
+          listUnsubscribe: header(data, 'List-Unsubscribe'),
+          listUnsubscribePost: header(data, 'List-Unsubscribe-Post'),
+          authenticationResults: headerValues(data, 'Authentication-Results'),
+          dkimSignatures: headerValues(data, 'DKIM-Signature'),
+        };
       } catch (error) {
         if (googleErrorDetails(error).status === 404) return null;
         throw gmailError(error);

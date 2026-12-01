@@ -13,6 +13,7 @@ A private, self-hosted companion to Gmail: it sorts mail with rules and a local 
 - All Gmail access goes through `server/src/gmail/api.ts`, which exposes only the operations the app needs. It's the only file allowed to import `@googleapis/gmail` (type-only imports aside) and the only one that changes labels. It may change only `INBOX` (archive, undo) and `UNREAD` (mark read), because adding `TRASH` or `SPAM` is how Gmail trashes mail. `server/src/repo-guards.test.ts` fails the build if any of this is broken. Don't weaken it to get something working.
 - Moving mail to Spam is only ever a suggestion the user confirms, never automatic, because Gmail deletes spam after 30 days.
 - Unsubscribing never sends mail: one-click (RFC 8058) requests are HTTP; `mailto:` unsubscribes are shown to the user to act on.
+- A request to an address taken from an email goes only through `server/src/unsubscribe/one-click.ts`: HTTPS on port 443, only to public internet addresses (never this Mac, the home network or Tailscale), pinned to the checked address, no redirects, a 10-second timeout. It's sent only after Gmail's own DKIM result shows the sender signed the unsubscribe headers (`unsubscribe/dkim.ts`); otherwise the link is shown instead. `repo-guards.test.ts` lists every file allowed to make HTTP requests.
 
 ### Keep email content private
 
