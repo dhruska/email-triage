@@ -52,6 +52,13 @@ describe('createRateLimiter', () => {
     expect(sleeps).toEqual([1000]);
   });
 
+  it('can allow a bigger burst, such as a minute’s worth for the app’s live reads', async () => {
+    const { clock, sleeps } = fakeClock();
+    const limiter = createRateLimiter(900, clock, 900);
+    for (let i = 0; i < 8; i++) await limiter.take(110);
+    expect(sleeps).toEqual([]);
+  });
+
   it('serves callers in the order they asked', async () => {
     const { clock } = fakeClock();
     const limiter = createRateLimiter(600, clock);

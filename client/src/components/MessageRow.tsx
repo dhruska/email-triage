@@ -1,0 +1,128 @@
+import type { MessageSummary } from '@/api';
+import { cn } from '@/lib/utils';
+import { shortTime } from '@/lib/time';
+import { Archive } from 'lucide-react';
+import { useRef, useState, type PointerEvent } from 'react';
+import { Link } from 'react-router';
+
+/** How far, as a share of the row's width, a swipe has to go to archive. */
+const SWIPE_TO_ARCHIVE = 0.35;
+
+interface Props {
+  message: MessageSummary;
+  selected: boolean;
+  onSelect: (selected: boolean) => void;
+  onArchive: () => void;
+}
+
+/** One email in the inbox. On a touch screen, swipe it either way to archive. */
+export function MessageRow({ message, selected, onSelect, onArchive }: Props) {
+  const [offset, setOffset] = useState(0);
+  const swipe = useRef<{ x: number; y: number; width: number; active: boolean } | null>(null);
+  const swiped = useRef(false);
+
+  function down(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== 'touch') return;
+    swipe.current = {
+      x: event.clientX,
+      y: event.clientY,
+      width: event.currentTarget.offsetWidth,
+      active: false,
+    };
+    swiped.current = false;
+  }
+
+  function move(event: PointerEvent<HTMLDivElement>) {
+    const start = swipe.current;
+    if (!start) return;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    // Mostly sideways movement is a swipe; mostly up and down is scrolling.
+    if (!start.active && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) start.active = true;
+    if (start.active) setOffset(dx);
+  }
+
+  function up() {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start?.active) return;
+    swiped.current = true;
+    if (Math.abs(offset) > start.width * SWIPE_TO_ARCHIVE) onArchive();
+    setOffset(0);
+  }
+
+  return (
+    <li className="relative overflow-hidden border-b last:border-b-0">
+      {offset !== 0 && (
+        <div
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-0 flex items-center bg-primary px-5 text-primary-foreground',
+            offset > 0 ? 'justify-start' : 'justify-end',
+          )}
+        >
+          <Archive className="size-5" />
+        </div>
+      )}
+      <div
+        data-testid="message-row"
+        className={cn(
+          'group relative flex items-start gap-3 bg-card px-4 py-3 touch-pan-y',
+          selected && 'bg-accent-soft',
+          offset === 0 && 'transition-transform',
+        )}
+        style={{ transform: `translateX(${offset}px)` }}
+        onPointerDown={down}
+        onPointerMove={move}
+        onPointerUp={up}
+        onPointerCancel={() => {
+          swipe.current = null;
+          setOffset(0);
+        }}
+      >
+        <input
+          type="checkbox"
+          className="mt-1 size-4 shrink-0 accent-[var(--primary)]"
+          aria-label={`Select “${message.subject || '(no subject)'}”`}
+          checked={selected}
+          onChange={(event) => onSelect(event.target.checked)}
+        />
+        <Link
+          to={`/m/${message.id}`}
+          className="min-w-0 flex-1 outline-none focus-visible:underline"
+          onClick={(event) => {
+            if (swiped.current) event.preventDefault();
+          }}
+        >
+          <div className="flex items-baseline gap-2">
+            {message.unread && (
+              <span
+                className="size-2 shrink-0 self-center rounded-full bg-unread"
+                aria-label="Unread"
+              />
+            )}
+            <span className={cn('truncate', message.unread ? 'font-semibold' : 'font-medium')}>
+              {message.fromName || message.fromAddress}
+            </span>
+            <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+              {shortTime(message.receivedAt)}
+            </span>
+          </div>
+          <div className={cn('truncate text-sm', message.unread && 'font-medium')}>
+            {message.subject || '(no subject)'}
+          </div>
+          <div className="truncate text-sm text-muted-foreground">{message.snippet}</div>
+        </Link>
+        <button
+          type="button"
+          className="mt-0.5 rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 max-md:hidden"
+          aria-label={`Archive “${message.subject || '(no subject)'}”`}
+          title="Archive"
+          onClick={onArchive}
+        >
+          <Archive className="size-4" />
+        </button>
+      </div>
+    </li>
+  );
+}

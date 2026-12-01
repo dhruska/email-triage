@@ -1,0 +1,93 @@
+import type { Category } from './lib/categories';
+import { signInPath } from './lib/signIn';
+
+export interface MessageSummary {
+  id: string;
+  threadId: string;
+  fromName: string;
+  fromAddress: string;
+  subject: string;
+  snippet: string;
+  receivedAt: string;
+  unread: boolean;
+  category: Category | null;
+  categoryRule: string | null;
+  categorySetBy: 'rule' | 'user' | null;
+  hasUnsubscribe: boolean;
+}
+
+export interface Inbox {
+  messages: MessageSummary[];
+  /** Inbox counts by category, with Unsorted under 'unsorted'. */
+  counts: Record<string, number>;
+}
+
+export interface MessageContent {
+  id: string;
+  subject: string;
+  fromName: string;
+  fromAddress: string;
+  to: string;
+  receivedAt: string;
+  html: string | null;
+  text: string | null;
+  hasEmbeddedImages: boolean;
+  attachments: Array<{ filename: string; size: number }>;
+}
+
+export interface SyncStatus {
+  account: string | null;
+  lastSyncedAt: string | null;
+  firstSyncDone: boolean;
+  backfill: { total: number; done: number; startedAt: string | null; finishedAt: string | null };
+  problem: { code: string; message: string; at: string } | null;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+    public code?: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, method = 'GET', body?: object): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      method,
+      ...(body && {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+  } catch {
+    throw new ApiError('Can’t reach Email Triage. Check your connection.', 0);
+  }
+
+  if (!response.ok) {
+    const error: { message?: string; code?: string } | null = await response
+      .json()
+      .catch(() => null);
+    // A session that ended, such as by signing out on another device, goes to sign-in and back.
+    if (error?.code === 'SIGNED_OUT') window.location.assign(signInPath());
+    throw new ApiError(error?.message ?? 'Can’t reach Email Triage.', response.status, error?.code);
+  }
+  return response.status === 204 ? (undefined as T) : response.json();
+}
+
+export const api = {
+  session: () => request<{ signedIn: boolean; passwordSet: boolean }>('/auth/session'),
+  login: (password: string) => request<void>('/auth/login', 'POST', { password }),
+  logout: () => request<void>('/auth/logout', 'POST'),
+  syncStatus: () => request<SyncStatus>('/sync'),
+  inbox: () => request<Inbox>('/messages'),
+  message: (id: string) => request<MessageContent>(`/messages/${encodeURIComponent(id)}`),
+  archive: (ids: string[]) => request<{ archived: number }>('/messages/archive', 'POST', { ids }),
+  unarchive: (ids: string[]) =>
+    request<{ unarchived: number }>('/messages/unarchive', 'POST', { ids }),
+  setCategory: (ids: string[], category: Category | null) =>
+    request<{ updated: number }>('/messages/category', 'POST', { ids, category }),
+};

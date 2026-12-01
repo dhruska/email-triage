@@ -26,11 +26,16 @@ export const realClock: Clock = {
 };
 
 /**
- * A token bucket: units refill steadily at unitsPerMinute. The bucket holds only a sixth of a
- * minute's units, so no 60-second window can go far over the rate, however calls bunch up.
+ * A token bucket: units refill steadily at unitsPerMinute. By default the bucket holds a sixth of
+ * a minute's units, so no 60-second window can go far over the rate, however calls bunch up. The
+ * app's live reads use a bigger burst, so opening a few emails in a row never waits.
  */
-export function createRateLimiter(unitsPerMinute: number, clock: Clock = realClock) {
-  const capacity = unitsPerMinute / 6;
+export function createRateLimiter(
+  unitsPerMinute: number,
+  clock: Clock = realClock,
+  burst = unitsPerMinute / 6,
+) {
+  const capacity = burst;
   const perMs = unitsPerMinute / 60_000;
   let tokens = capacity;
   let last = clock.now();

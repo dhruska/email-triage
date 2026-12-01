@@ -39,6 +39,7 @@ const server = createServer(async (request, response) => {
       switch (url.pathname) {
         case '/control/reset':
           mailbox = createMailbox();
+          delivered = 0;
           return send(200, { size: mailbox.size });
         case '/control/deliver': {
           delivered += 1;

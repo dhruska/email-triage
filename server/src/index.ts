@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
 import { createDb } from './db/client.js';
 import {
@@ -18,7 +19,9 @@ const APP_UNITS_PER_MINUTE = 900;
 
 const { db } = createDb(getDatabaseUrl());
 const host = getHost();
-const limiter = createRateLimiter(APP_UNITS_PER_MINUTE);
+// A whole minute's units can go at once, so opening several emails in a row never waits. If that
+// briefly overlaps the worker's use, Gmail's rate-limit errors are retried with backoff.
+const limiter = createRateLimiter(APP_UNITS_PER_MINUTE, undefined, APP_UNITS_PER_MINUTE);
 const fakeGmailUrl = getFakeGmailUrl();
 const gmail = lazyGmail(() =>
   connectGmail({ keychain: createKeychain(), limiter, fakeGmailUrl, warn: console.warn }),
@@ -29,8 +32,11 @@ const app = buildApp(db, {
   secureCookies: getSecureCookies(),
   publicUrl: getPublicUrl(),
   extraHosts: [host],
-  // Production logs only startup, warnings and errors.
+  // Production logs only startup, warnings and errors, and serves the built client.
   logRequests: !isProduction(),
+  ...(isProduction() && {
+    clientDir: fileURLToPath(new URL('../../client/dist', import.meta.url)),
+  }),
 });
 
 await app.listen({ port: getApiPort(), host });

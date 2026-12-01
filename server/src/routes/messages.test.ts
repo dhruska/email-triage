@@ -124,7 +124,7 @@ describe('reading', () => {
     const id = await idOf('Receipt for your Acme order #10482');
     mailbox.requests.length = 0;
     await app.inject({ method: 'GET', url: `/api/messages/${id}` });
-    expect(mailbox.requests.filter((r) => r.includes('batchModify'))).toEqual([]);
+    expect(mailbox.requests.filter((r) => r.includes('odify'))).toEqual([]);
   });
 
   it('says so when the email is gone from Gmail', async () => {

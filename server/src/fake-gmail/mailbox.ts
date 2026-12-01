@@ -232,6 +232,15 @@ export class FakeMailbox {
       );
     }
 
+    const modify = /^messages\/([^/]+)\/modify$/.exec(path);
+    if (request.method === 'POST' && modify) {
+      const id = decodeURIComponent(modify[1]!);
+      if (!this.mail.has(id)) return apiError(404, 'Requested entity was not found.', 'notFound');
+      const body = (await request.json()) as { addLabelIds?: string[]; removeLabelIds?: string[] };
+      this.changeLabels(id, body.addLabelIds ?? [], body.removeLabelIds ?? []);
+      return json(this.resource(this.mail.get(id)!, 'minimal', []));
+    }
+
     if (request.method === 'POST' && path === 'messages/batchModify') {
       const body = (await request.json()) as {
         ids?: string[];

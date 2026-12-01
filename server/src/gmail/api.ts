@@ -124,9 +124,19 @@ export function createGmailClient(auth: OAuth2Client, options: GmailClientOption
     }
   }
 
-  /** Adds and removes labels on up to 1,000 messages at once. */
+  /** Adds and removes labels: one message at a time costs 5 units, a batch of up to 1,000, 50. */
   async function changeLabels(ids: string[], add: string[], remove: string[]) {
     checkLabels([...add, ...remove]);
+    if (ids.length === 1) {
+      await call(QUOTA_COST.messagesModify, () =>
+        api.users.messages.modify({
+          userId: 'me',
+          id: ids[0]!,
+          requestBody: { addLabelIds: add, removeLabelIds: remove },
+        }),
+      );
+      return;
+    }
     for (let start = 0; start < ids.length; start += 1000) {
       const batch = ids.slice(start, start + 1000);
       await call(QUOTA_COST.messagesBatchModify, () =>

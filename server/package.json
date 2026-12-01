@@ -19,6 +19,7 @@
     "fake-gmail": "tsx src/fake-gmail/server.ts"
   },
   "dependencies": {
+    "@fastify/static": "11.0.0",
     "@googleapis/gmail": "22.1.0",
     "dotenv": "18.0.10",
     "drizzle-orm": "0.45.4",

@@ -7,17 +7,23 @@
     "node": ">=22.12"
   },
   "workspaces": [
+    "client",
     "server"
   ],
   "scripts": {
     "prepare": "git config core.hooksPath .githooks || true",
-    "dev": "npm run dev -w server",
+    "dev": "concurrently -k -n api,worker,web -c blue,yellow,green \"npm run dev -w server\" \"npm run worker -w server\" \"npm run dev -w client\"",
+    "dev:fake-gmail": "scripts/dev-fake-gmail.sh",
     "build": "npm run build --workspaces",
     "start": "NODE_ENV=production node server/dist/index.js",
+    "start:worker": "NODE_ENV=production node server/dist/worker.js",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "npm run test --workspaces",
-    "pretest": "npm run db:migrate:test",
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:unit": "npm run test --workspaces",
+    "test:e2e": "playwright test",
+    "pretest:unit": "npm run db:migrate:test",
+    "pretest:e2e": "npm run db:migrate:test",
     "db:generate": "npm run db:generate -w server",
     "db:migrate": "npm run db:migrate -w server",
     "db:migrate:test": "npm run db:migrate:test -w server",
@@ -28,7 +34,10 @@
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",
+    "@playwright/test": "1.65.1",
+    "concurrently": "10.0.7",
     "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",
     "prettier": "3.10.1",
     "typescript": "6.0.3",

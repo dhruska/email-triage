@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import Fastify, { LogController } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import { UserError } from './cli.js';
 import type { Db } from './db/client.js';
 import type { LazyGmail } from './gmail/connection.js';
@@ -15,7 +16,27 @@ interface AppOptions extends AuthOptions {
   extraHosts?: string[];
   /** Gmail, for reading and archiving. Connects on first use. */
   gmail?: LazyGmail;
+  /** The built client's folder. In production one server serves both the app and the API. */
+  clientDir?: string;
 }
+
+/**
+ * The app's content policy: only its own scripts, and no framing by other sites. Images may come
+ * from the internet only because the email reader's "Load images" needs it; the reader's sandboxed
+ * frame adds its own stricter policy, which blocks them until asked.
+ */
+export const CONTENT_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https: http:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
 
 /** Until Gmail is set up, Gmail routes explain how to sign in. */
 const notConnected: LazyGmail = {
@@ -54,6 +75,14 @@ export function buildApp(db: Db, options: AppOptions = {}) {
     trustProxy: ['127.0.0.1', '::1'],
   });
 
+  // Security headers on everything, including API responses and errors.
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('content-security-policy', CONTENT_POLICY);
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'no-referrer');
+    reply.header('x-frame-options', 'DENY');
+  });
+
   const hosts = allowedHosts(options);
   app.addHook('onRequest', async (request, reply) => {
     if (!hosts.has(hostName(request.host))) {
@@ -79,7 +108,31 @@ export function buildApp(db: Db, options: AppOptions = {}) {
   registerSyncRoutes(app, db);
   registerMessageRoutes(app, db, options.gmail ?? notConnected);
 
+  if (options.clientDir) serveClient(app, options.clientDir);
+
   return app;
+}
+
+/**
+ * Serves the built app. Hashed assets are cached for good; everything else, including page
+ * addresses such as /m/abc, gets index.html fresh, so updates show up right away.
+ */
+function serveClient(app: FastifyInstance, root: string) {
+  app.register(fastifyStatic, {
+    root,
+    setHeaders: (reply, path) => {
+      reply.header(
+        'cache-control',
+        path.includes('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+      );
+    },
+  });
+  app.setNotFoundHandler((request, reply) => {
+    if (request.method === 'GET' && !request.url.startsWith('/api/')) {
+      return reply.header('cache-control', 'no-cache').sendFile('index.html');
+    }
+    return reply.code(404).send({ message: 'Not found' });
+  });
 }
 
 declare module 'fastify' {

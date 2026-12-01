@@ -30,6 +30,12 @@ describe('changing labels', () => {
     expect(mailbox.labels(ids[1]!)).toEqual(['INBOX']);
   });
 
+  it('changes one message with the cheaper single-message call', async () => {
+    mailbox.requests.length = 0;
+    await testGmailClient().archive([ids[0]!]);
+    expect(mailbox.requests).toEqual([`POST messages/${ids[0]}/modify`]);
+  });
+
   it('archives large selections in batches of 1,000, Gmail’s limit', async () => {
     const many = Array.from({ length: 2500 }, (_, n) =>
       mailbox.deliver({ from: 'news@example.com', subject: `Bulk ${n}`, receivedAt: new Date(n) }),
