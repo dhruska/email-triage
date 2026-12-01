@@ -32,8 +32,46 @@ export interface Inbox {
 /** Why an email is on the Priority strip. */
 export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority';
 
-/** Categories the digest suggests clearing, in its order. Matches server/src/digest/digest.ts. */
-export type SuggestedCategory = 'newsletters' | 'orders' | 'receipts' | 'fyi' | 'recruiter';
+/**
+ * Groups the digest suggests clearing, in its order: mail from senders you unsubscribed from, then
+ * categories. Matches server/src/digest/digest.ts.
+ */
+export type SuggestedCategory =
+  'unsubscribed' | 'newsletters' | 'orders' | 'receipts' | 'fyi' | 'recruiter';
+
+export interface QueueSender {
+  address: string;
+  name: string;
+  /** Emails in the last 90 days, and how many were left unread. */
+  total: number;
+  unread: number;
+  newestAt: string;
+  newestSubject: string;
+  offers: { oneClick: boolean; link: boolean; mailto: boolean };
+}
+
+export interface DecidedSender extends QueueSender {
+  status: 'unsubscribed' | 'kept' | 'snoozed' | 'ignoring';
+  method: 'one-click' | 'link' | 'mailto' | null;
+  decidedAt: string;
+  snoozedUntil: string | null;
+}
+
+export interface UnsubscribeQueue {
+  queue: QueueSender[];
+  stillSending: DecidedSender[];
+  decided: DecidedSender[];
+}
+
+export type UnsubscribeResult =
+  | { status: 'unsubscribed'; method: string; archived: string[] }
+  | {
+      status: 'manual';
+      /** Why the app didn't unsubscribe by itself, if it tried. */
+      reason: string | null;
+      link: string | null;
+      mailto: { address: string; subject: string; body: string } | null;
+    };
 
 export interface Digest {
   edition: { name: 'morning' | 'evening'; since: string };
@@ -165,6 +203,19 @@ export const api = {
   digest: () => request<Digest>('/digest'),
   dismissAlerts: (ids: string[]) =>
     request<{ dismissed: number }>('/alerts/dismiss', 'POST', { ids }),
+  unsubscribeQueue: () => request<UnsubscribeQueue>('/unsubscribe'),
+  unsubscribe: (address: string) => request<UnsubscribeResult>('/unsubscribe', 'POST', { address }),
+  unsubscribeDone: (address: string, method: 'link' | 'mailto') =>
+    request<Extract<UnsubscribeResult, { status: 'unsubscribed' }>>('/unsubscribe/done', 'POST', {
+      address,
+      method,
+    }),
+  keepSender: (address: string) =>
+    request<{ status: string }>('/unsubscribe/keep', 'POST', { address }),
+  snoozeSender: (address: string) =>
+    request<{ status: string; snoozedUntil: string }>('/unsubscribe/snooze', 'POST', { address }),
+  undoSender: (address: string) =>
+    request<{ status: string }>('/unsubscribe/undo', 'POST', { address }),
   vipSenders: () =>
     request<{ vipSenders: Array<{ match: string; createdAt: string }> }>('/vip-senders'),
   addVipSender: (match: string) => request<{ moved: number }>('/vip-senders', 'POST', { match }),

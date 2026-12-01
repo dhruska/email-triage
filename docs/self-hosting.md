@@ -245,5 +245,6 @@ Start with `deploy/status.sh`, which checks each part.
 - **Tailscale isn't serving**: `tailscale serve status`. If `svc:mail` is missing, run step 7's `tailscale serve --service=…` again.
 - **The address doesn't load**: check that Tailscale is connected on the device you're using, and that the grant in step 4 names the address you sign in to Tailscale with.
 - **A backup folder fails**: the status line says why. "Doesn't exist" usually means the drive isn't connected. "Not allowed" means the Full Disk Access step under Backing up is needed again.
+- **Unsubscribe shows a link instead of unsubscribing**: the app one-clicks only when Gmail confirms the sender signed the unsubscribe headers, and only to a secure public web address. The message says which check failed. Use the link or email it shows, then tap "I've unsubscribed."
 - **Forgot the password**: `npm run set-password` sets a new one and signs out every device.
 - **Stopping Email Triage**: `deploy/uninstall-service.sh` stops and removes both services. Your data stays in Postgres and the Gmail sign-in stays in your Keychain; `deploy/install-service.sh` brings it back.

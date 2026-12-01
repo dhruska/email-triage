@@ -230,7 +230,10 @@ function SuggestedBatch({ groups }: { groups: Digest['suggested'] }) {
       <div className={card}>
         <ul className="divide-y">
           {groups.map((group) => {
-            const name = CATEGORY_NAMES[group.category];
+            const name =
+              group.category === 'unsubscribed'
+                ? 'From senders you unsubscribed from'
+                : CATEGORY_NAMES[group.category];
             const ids = group.messages.map((m) => m.id);
             const tickedHere = ids.filter((id) => !unticked.has(id)).length;
             const isOpen = open.has(group.category);

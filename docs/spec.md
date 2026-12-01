@@ -54,7 +54,7 @@ Use the Gmail API with the `gmail.modify` scope. It can read, label and archive 
 - **Sign-in:** Each user creates their own Google Cloud project with an OAuth desktop client and signs in once on the Mac. The refresh token is stored in the macOS Keychain.
 - **Token expiry:** Projects left in "Testing" status get refresh tokens that expire after 7 days. Publish the project as an unverified personal-use app to avoid weekly sign-ins. If that doesn't hold up, fall back to IMAP with an app password.
 - **Sync:** Every minute, poll `users.history.list` from the last saved `historyId`. If the history has a gap, fall back to a full inbox list. No Pub/Sub needed.
-- **Backfill:** On first run, the model reads the inbox mail that rules couldn't sort, plus mail rules put in Needs you, Bills, Security or Receipts (for summaries and flags). The rest keeps its rule category. Separately, scan only the headers (`format=metadata`) of the last 90 days to count mail per sender for the unsubscribe queue.
+- **Backfill:** On first run, the model reads the inbox mail that rules couldn't sort, plus mail rules put in Needs you, Bills, Security or Receipts (for summaries and flags). The rest keeps its rule category. Nothing scans All Mail: the unsubscribe queue counts only mail the app has stored, which is everything that has reached the inbox since the first sync.
 - **Shows up in Gmail:** Archiving removes the `INBOX` label and reading removes `UNREAD`. Archives made in Gmail come back in the next sync. Categories live in the app; copying them to Gmail as labels (`Triage/Recruiter` and so on) is a possible later option.
 - **Reading:** Opening an email fetches the full message from Gmail and shows it in a sandboxed frame. Remote images are blocked by default to stop tracking pixels. Opening an email marks it read in Gmail, as the Gmail app does.
 
@@ -62,12 +62,12 @@ Use the Gmail API with the `gmail.modify` scope. It can read, label and archive 
 
 Free. Every Google Cloud project starts on the Standard Tier, which costs nothing and has published limits. Don't enroll in the paid Scaled Tier, and no billing account is needed. The limit that matters is 6,000 quota units per user per minute.
 
-| Call                      | Units | Typical use                               |
-| ------------------------- | ----- | ----------------------------------------- |
-| `history.list`            | 2     | Check for new mail once a minute          |
-| `messages.get` (full)     | 60    | Classify a new email, or open one to read |
-| `messages.get` (metadata) | 20    | 90-day header scan                        |
-| `messages.modify`         | 5     | Archive or label one email                |
+| Call                      | Units | Typical use                                               |
+| ------------------------- | ----- | --------------------------------------------------------- |
+| `history.list`            | 2     | Check for new mail once a minute                          |
+| `messages.get` (full)     | 60    | Classify a new email, or open one to read                 |
+| `messages.get` (metadata) | 20    | Sync, and checking headers before a one-click unsubscribe |
+| `messages.modify`         | 5     | Archive or label one email                                |
 
 Day-to-day use stays far under the limit. The first backfill doesn't: 5,000 inbox emails is about 300,000 units. The worker therefore:
 
@@ -136,16 +136,17 @@ The model never triggers an action, so an email that tries to talk it into a cat
 
 ## Unsubscribe flow
 
-Senders are ranked by how much they sent in the last 90 days and how much of it was never read. Nothing is unsubscribed without a tap.
+The queue is built from mail the app already stores: everything that has been in the inbox in the last 90 days, including mail archived since. All Mail is never scanned, so a new install's queue starts small and fills in as mail arrives. A sender appears once it has sent two or more emails with a `List-Unsubscribe` header, and senders are ranked by how much of it was never read, then by volume. VIP senders never appear. Nothing is unsubscribed without a tap.
 
 1. A sender appears in the queue with its volume, the share left unread, and a sample subject line.
 2. The user taps Unsubscribe, Keep or Snooze.
-3. If the email has `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), the server sends the one-click request itself.
+3. If the email has `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), the server sends the one-click request itself, but only after reading the email's headers live and finding Gmail's own DKIM result says the sender signed both unsubscribe headers. The request goes only over HTTPS, only to public internet addresses (never this Mac, the home network or Tailscale), to the address that was checked, without following redirects. Otherwise the link is shown instead.
 4. If it only offers a `mailto:` address or a web link, the app shows it for the user to open, since the app never sends mail.
-5. Either way, anything else from that sender is suggested for archive in the next digest.
-6. If mail keeps arriving 10 days later, the sender is marked as ignoring unsubscribes.
+5. Either way, unsubscribing archives that sender's mail in the inbox (with Undo), and anything else from them is suggested for archive in the digest.
+6. If mail keeps arriving 10 days later, the sender is marked as ignoring unsubscribes. The app suggests blocking them in Gmail, and offers a sender rule so their mail lands in the digest's batch.
+7. Keep hides a sender for good; Snooze hides it for 30 days. Both can be undone.
 
-Spam never goes in the queue, because unsubscribing from real spam confirms the address is live. It goes to Gmail's spam folder instead.
+Spam never goes in the queue, because unsubscribing from real spam confirms the address is live. Mark it as spam in Gmail instead.
 
 ## Priority alerts
 
@@ -219,7 +220,7 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 2. **Rules-only triage:** sync with the rate limiter and 429 backoff, the first-run backfill with progress shown in the UI, rule-based categories, the inbox view, reading, archiving and bulk-archiving. Also what's needed to use it from a phone: the password sign-in, the launchd service, the Tailscale address, update and status scripts, backups, the installable home-screen app, and CI.
 3. **Local model:** Ollama, model-based sorting, the Unsorted list, learning from corrections, settings for the model and retention, and clearing summaries and snippets of archived mail after the retention period.
 4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for VIP senders, sender rules, alerts and digest times. Recruiter-match alerts come with the recruiter criteria in Milestone 6.
-5. **Unsubscribe queue:** the 90-day header scan, one-click unsubscribe, and the follow-up check.
+5. **Unsubscribe queue:** the queue from stored inbox mail (no All Mail scan), one-click unsubscribe with its safety checks, and the follow-up check.
 6. **Recruiter log:** extracted details, filters, the recruiter criteria setting, and recruiter-match alerts.
 7. **Budgeting-app integration:** the webhook, the Amazon and Venmo parsers, and the Receipts screen.
 8. **Push notifications** for Priority alerts.

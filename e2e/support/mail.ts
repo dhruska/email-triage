@@ -107,3 +107,9 @@ export async function idOf(subject: string): Promise<string> {
 }
 
 export const deliver = (message?: object) => control('deliver', message ? { message } : {});
+
+/** One-click unsubscribe links the app sent, recorded by the fake Gmail instead of the internet. */
+export async function oneClicks(): Promise<string[]> {
+  const response = await fetch(`${FAKE_GMAIL}/control/one-clicks`);
+  return ((await response.json()) as { links: string[] }).links;
+}
