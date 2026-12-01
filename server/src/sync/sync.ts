@@ -3,6 +3,7 @@ import { HistoryExpiredError, type GmailClient } from '../gmail/api.js';
 import {
   forgetMessages,
   getSyncState,
+  loadRuleSettings,
   markOutOfInbox,
   saveMessage,
   storedIds,
@@ -67,10 +68,11 @@ async function fullSync(db: Db, gmail: GmailClient, options: Required<SyncOption
     backfillFinishedAt: null,
   });
 
+  const rules = await loadRuleSettings(db);
   let done = 0;
   await eachLimited(toFetch, options.concurrency, async (id) => {
     const headers = await gmail.messageHeaders(id);
-    if (headers) await saveMessage(db, headers, now());
+    if (headers) await saveMessage(db, headers, now(), rules);
     done += 1;
     if (done % options.progressEvery === 0) await updateSyncState(db, { backfillDone: done });
   });
@@ -94,6 +96,7 @@ async function changesSync(
 ) {
   const changes = await gmail.changesSince(historyId);
   const known = await storedIds(db, changes.ids);
+  const rules = await loadRuleSettings(db);
 
   const gone: string[] = [];
   await eachLimited(changes.ids, options.concurrency, async (id) => {
@@ -104,7 +107,7 @@ async function changesSync(
     }
     // Mail outside the inbox, such as sent mail, matters only if it was in the inbox before.
     if (headers.labelIds.includes('INBOX') || known.has(id)) {
-      await saveMessage(db, headers, options.now());
+      await saveMessage(db, headers, options.now(), rules);
     }
   });
   await forgetMessages(db, gone);

@@ -3,6 +3,7 @@ import { getDatabaseUrl, getFakeGmailUrl } from './env.js';
 import { connectGmail } from './gmail/connection.js';
 import { createKeychain } from './gmail/keychain.js';
 import { createRateLimiter, WORKER_UNITS_PER_MINUTE } from './gmail/rate-limiter.js';
+import { resortStoredMessages } from './sync/store.js';
 import { createWorker } from './sync/worker.js';
 
 /*
@@ -32,6 +33,9 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 log(fakeGmailUrl ? `Worker started, using the fake Gmail at ${fakeGmailUrl}` : 'Worker started');
+// The rules may have changed with an update, so stored mail is sorted again at startup.
+const resorted = await resortStoredMessages(db);
+if (resorted > 0) log(`Sorted ${resorted} stored message(s) again with the current rules`);
 while (!stopping) {
   await worker.tick();
   await new Promise<void>((resolve) => {

@@ -1,13 +1,13 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb } from '../db/client.js';
-import { messages } from '../db/schema.js';
+import { messages, senderRules, vipSenders } from '../db/schema.js';
 import { getTestDatabaseUrl } from '../env.js';
 import { FakeMailbox } from '../fake-gmail/mailbox.js';
 import { seedMailbox } from '../fake-gmail/seed.js';
 import { testGmailClient, useFakeMailbox } from '../test/google.js';
 import { resetDb } from '../test/reset-db.js';
-import { getSyncState, updateSyncState } from './store.js';
+import { getSyncState, resortStoredMessages, setCategoryByHand, updateSyncState } from './store.js';
 import { syncOnce } from './sync.js';
 
 const { db, close } = createDb(getTestDatabaseUrl());
@@ -154,5 +154,61 @@ describe('later syncs', () => {
     mailbox.failNext(429, 'rateLimitExceeded', 1);
     expect((await sync()).kind).toBe('changes');
     expect((await stored()).map((r) => r.subject)).toContain('After the limit');
+  });
+});
+
+describe('sorting during sync', () => {
+  it('sorts mail by the rules as it’s stored, leaving the rest Unsorted', async () => {
+    await sync();
+    const bySubject = new Map((await stored()).map((r) => [r.subject, r]));
+    expect(bySubject.get('Acme Weekly: 5 ideas for a cozy winter')).toMatchObject({
+      category: 'newsletters',
+      categoryRule: 'list-unsubscribe',
+      categorySetBy: 'rule',
+    });
+    expect(bySubject.get('New sign-in to your Acme account')?.category).toBe('security');
+    expect(bySubject.get('Dinner Saturday?')).toMatchObject({
+      category: null,
+      categorySetBy: null,
+    });
+  });
+
+  it('uses the user’s VIP senders and sender rules from the database', async () => {
+    await db.insert(vipSenders).values({ match: 'jordan.lee@example.com' });
+    await db.insert(senderRules).values({ match: '@talent.example.com', category: 'recruiter' });
+    await sync();
+    const bySubject = new Map((await stored()).map((r) => [r.subject, r]));
+    expect(bySubject.get('Dinner Saturday?')?.category).toBe('needs_you');
+    expect(bySubject.get('Staff PM role at Acme (remote)')).toMatchObject({
+      category: 'recruiter',
+      categoryRule: 'sender-rule',
+    });
+  });
+
+  it('keeps a category chosen by hand when Gmail changes the message, or rules change', async () => {
+    await sync();
+    const weekly = (await stored()).find((r) => r.subject.startsWith('Acme Weekly: 5'))!;
+    await setCategoryByHand(db, [weekly.id], 'fyi');
+
+    mailbox.changeLabels(weekly.id, [], ['UNREAD']);
+    await sync();
+    await resortStoredMessages(db);
+    expect(await row(weekly.id)).toMatchObject({
+      category: 'fyi',
+      categoryRule: null,
+      categorySetBy: 'user',
+      unread: false,
+    });
+  });
+
+  it('sorts stored mail again when the user adds a rule', async () => {
+    await sync();
+    await db
+      .insert(senderRules)
+      .values({ match: 'office@maple-school.example.org', category: 'needs_you' });
+    expect(await resortStoredMessages(db)).toBe(1);
+    const trip = (await stored()).find((r) => r.subject === 'Field trip form due Friday');
+    expect(trip?.category).toBe('needs_you');
+    expect(await resortStoredMessages(db)).toBe(0);
   });
 });

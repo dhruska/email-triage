@@ -49,13 +49,35 @@ export const messages = pgTable(
     listId: text('list_id'),
     precedence: text(),
     autoSubmitted: text('auto_submitted'),
+    /** One of CATEGORIES, or null for Unsorted. */
+    category: text(),
+    /** The rule that sorted it, such as list-unsubscribe; null when set by hand or Unsorted. */
+    categoryRule: text('category_rule'),
+    /** 'rule', or 'user' when chosen by hand. Rules never change a category set by hand. */
+    categorySetBy: text('category_set_by'),
     syncedAt: timestamp('synced_at', tz).notNull().defaultNow(),
   },
   (table) => [
     index('messages_inbox_idx').on(table.inInbox, table.receivedAt),
     index('messages_from_idx').on(table.fromAddress),
+    index('messages_category_idx').on(table.category),
   ],
 );
+
+/** Senders whose mail always goes to Needs you. Empty by default; edited in Settings. */
+export const vipSenders = pgTable('vip_senders', {
+  /** An address, or a whole domain written as @example.com. */
+  match: text().primaryKey(),
+  createdAt: timestamp('created_at', tz).notNull().defaultNow(),
+});
+
+/** "Always put mail from this sender in this category." Empty by default. */
+export const senderRules = pgTable('sender_rules', {
+  /** An address, or a whole domain written as @example.com. */
+  match: text().primaryKey(),
+  category: text().notNull(),
+  createdAt: timestamp('created_at', tz).notNull().defaultNow(),
+});
 
 /** Where sync is up to, written by the worker and shown by the app. Always one row. */
 export const syncState = pgTable(
