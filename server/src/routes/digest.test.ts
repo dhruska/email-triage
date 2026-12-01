@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { createDb } from '../db/client.js';
 import { messages, vipSenders } from '../db/schema.js';
+import { decide } from '../unsubscribe/queue.js';
 import { getTestDatabaseUrl } from '../env.js';
 import { setAppSetting } from '../settings.js';
 import { resetDb } from '../test/reset-db.js';
@@ -144,6 +145,24 @@ describe('the digest', () => {
       ['recruiter', [recruiter]],
     ]);
     expect(result.spam).toBe(2);
+  });
+
+  it('groups mail from senders you unsubscribed from first, whatever its category', async () => {
+    const letter = await add({ fromAddress: 'News@Gone.example', category: 'newsletters' });
+    const person = await add({ fromAddress: 'news@gone.example', category: 'needs_you' });
+    const other = await add({ category: 'newsletters' });
+    await decide(db, 'news@gone.example', 'unsubscribed', NOW, { method: 'one-click' });
+
+    const result = await digest();
+    expect(
+      result.suggested.map((group: { category: string; messages: Array<{ id: string }> }) => [
+        group.category,
+        ids(group.messages),
+      ]),
+    ).toEqual([
+      ['unsubscribed', [person, letter]],
+      ['newsletters', [other]],
+    ]);
   });
 
   it('doesn’t suggest clearing mail that still matters', async () => {

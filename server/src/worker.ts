@@ -1,5 +1,6 @@
 import { createClassifier } from './classify/classifier.js';
 import { clearOldText } from './classify/retention.js';
+import { checkFollowUps } from './unsubscribe/follow-up.js';
 import { createDb } from './db/client.js';
 import { getDatabaseUrl, getFakeGmailUrl, getOllamaUrl } from './env.js';
 import { connectGmail, lazyGmail } from './gmail/connection.js';
@@ -71,14 +72,19 @@ async function syncLoop() {
   while (!stopping) {
     const result = await worker.tick();
     if (result && result.fetched > 0) wakeClassifier?.();
-    // Once a day: clear the summaries and snippets of mail archived past the retention period.
+    // Once a day: clear the summaries and snippets of mail archived past the retention period,
+    // and check whether senders you unsubscribed from are still sending.
     if (Date.now() - lastCleared > DAY_MS) {
       try {
         const cleared = await clearOldText(db, new Date());
         if (cleared > 0) log(`Cleared the text of ${cleared} email(s) past the retention period`);
+        // And: senders still sending more than 10 days after you unsubscribed.
+        const ignoring = await checkFollowUps(db, new Date());
+        if (ignoring.length > 0)
+          log(`${ignoring.length} sender(s) kept sending after unsubscribing`);
         lastCleared = Date.now();
       } catch (error) {
-        log(`Couldn’t clear old text (${error instanceof Error ? error.name : 'error'})`);
+        log(`Couldn’t run the daily cleanup (${error instanceof Error ? error.name : 'error'})`);
       }
     }
     await sleep(MINUTE_MS);

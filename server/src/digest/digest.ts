@@ -1,7 +1,7 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import type { Category } from '../categories.js';
 import type { Db } from '../db/client.js';
-import { messages, vipSenders } from '../db/schema.js';
+import { messages, unsubscribeSenders, vipSenders } from '../db/schema.js';
 import { summaryColumns, toSummary } from '../messages/summary.js';
 import { getAppSettings } from '../settings.js';
 import { alertsFor, type AlertReason } from './alerts.js';
@@ -23,6 +23,9 @@ export const SUGGESTED_CATEGORIES = [
 
 const UNSORTED = 'unsorted';
 
+/** The suggested group for mail from senders you've unsubscribed from, shown first. */
+export const UNSUBSCRIBED_GROUP = 'unsubscribed';
+
 /** Alert reasons belong only to the Priority strip. */
 function withoutReasons<T extends { reasons: unknown }>(message: T): Omit<T, 'reasons'> {
   const { reasons, ...rest } = message;
@@ -31,9 +34,13 @@ function withoutReasons<T extends { reasons: unknown }>(message: T): Omit<T, 're
 }
 
 export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone()) {
-  const [settings, vips, rows] = await Promise.all([
+  const [settings, vips, unsubscribed, rows] = await Promise.all([
     getAppSettings(db),
     db.select().from(vipSenders),
+    db
+      .select({ address: unsubscribeSenders.address })
+      .from(unsubscribeSenders)
+      .where(inArray(unsubscribeSenders.status, ['unsubscribed', 'ignoring'])),
     db
       .select({ ...summaryColumns, alertDismissedAt: messages.alertDismissedAt })
       .from(messages)
@@ -68,12 +75,20 @@ export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone())
     message.priority ||
     (message.deadline !== null && message.deadline >= today);
 
-  const suggested = SUGGESTED_CATEGORIES.map((category) => ({
-    category,
-    messages: inbox
-      .filter((message) => message.category === category && !stillMatters(message))
-      .map(withoutReasons),
-  })).filter((group) => group.messages.length > 0);
+  const gone = new Set(unsubscribed.map((sender) => sender.address));
+  const fromGone = (message: (typeof inbox)[number]) => gone.has(message.fromAddress.toLowerCase());
+  const suggested = [
+    {
+      category: UNSUBSCRIBED_GROUP,
+      messages: inbox.filter((m) => fromGone(m) && !stillMatters(m)).map(withoutReasons),
+    },
+    ...SUGGESTED_CATEGORIES.map((category) => ({
+      category,
+      messages: inbox
+        .filter((m) => m.category === category && !fromGone(m) && !stillMatters(m))
+        .map(withoutReasons),
+    })),
+  ].filter((group) => group.messages.length > 0);
 
   return {
     edition,
