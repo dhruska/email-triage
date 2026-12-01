@@ -1,6 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/client.js';
-import { getAppSettings, setAppSetting, settingProblem, type AppSettings } from '../settings.js';
+import {
+  getAppSettings,
+  setAppSetting,
+  settingProblem,
+  settingsProblem,
+  type AppSettings,
+} from '../settings.js';
 import { getSyncState, resortStoredMessages } from '../sync/store.js';
 import { HttpError } from './http-error.js';
 
@@ -34,6 +40,13 @@ export function registerSettingsRoutes(app: FastifyInstance, db: Db) {
             model: { type: 'string', maxLength: 100 },
             confidenceThreshold: { type: 'number' },
             retentionMonths: { type: 'integer' },
+            digestMorning: { type: 'string', maxLength: 5 },
+            digestEvening: { type: 'string', maxLength: 5 },
+            alertVip: { type: 'boolean' },
+            alertSecurity: { type: 'boolean' },
+            alertBills: { type: 'boolean' },
+            alertPriority: { type: 'boolean' },
+            billDueDays: { type: 'integer' },
           },
         },
       },
@@ -46,6 +59,8 @@ export function registerSettingsRoutes(app: FastifyInstance, db: Db) {
         const problem = settingProblem(key, value);
         if (problem) throw new HttpError(400, problem);
       }
+      const combined = settingsProblem({ ...(await getAppSettings(db)), ...request.body });
+      if (combined) throw new HttpError(400, combined);
       for (const [key, value] of changes) await setAppSetting(db, key, value);
       // A new threshold changes which of the model's answers are used.
       if ('confidenceThreshold' in request.body) await resortStoredMessages(db);

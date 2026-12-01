@@ -5,12 +5,16 @@ import { UserError } from './cli.js';
 import type { Db } from './db/client.js';
 import type { LazyGmail } from './gmail/connection.js';
 import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
+import { registerDigestRoutes, type DigestOptions } from './routes/digest.js';
 import { registerLearningRoutes } from './routes/learning.js';
 import { registerMessageRoutes } from './routes/messages.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerSyncRoutes } from './routes/sync.js';
+import { registerVipRoutes } from './routes/vip.js';
 
 interface AppOptions extends AuthOptions {
+  /** The clock and time zone the digest uses; tests fix them. */
+  digest?: DigestOptions;
   logger?: boolean;
   /** Logs every request; production turns this off, so logs stay small. */
   logRequests?: boolean;
@@ -111,6 +115,8 @@ export function buildApp(db: Db, options: AppOptions = {}) {
   registerMessageRoutes(app, db, options.gmail ?? notConnected);
   registerLearningRoutes(app, db);
   registerSettingsRoutes(app, db);
+  registerVipRoutes(app, db);
+  registerDigestRoutes(app, db, options.digest);
 
   if (options.clientDir) serveClient(app, options.clientDir);
 

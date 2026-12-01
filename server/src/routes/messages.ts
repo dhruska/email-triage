@@ -6,6 +6,7 @@ import type { Db } from '../db/client.js';
 import { messages } from '../db/schema.js';
 import type { GmailClient } from '../gmail/api.js';
 import { RECONNECT_CODES, type LazyGmail } from '../gmail/connection.js';
+import { summaryColumns, toSummary } from '../messages/summary.js';
 import { setCategoryByHand } from '../sync/store.js';
 import { HttpError } from './http-error.js';
 
@@ -19,27 +20,6 @@ const idList = {
     ids: { type: 'array', minItems: 1, maxItems: 1000, uniqueItems: true, items: messageId },
   },
 } as const;
-
-/** The columns the inbox shows. Snippets are Gmail's; bodies are never stored. */
-const listColumns = {
-  id: messages.id,
-  threadId: messages.threadId,
-  fromName: messages.fromName,
-  fromAddress: messages.fromAddress,
-  subject: messages.subject,
-  snippet: messages.snippet,
-  receivedAt: messages.receivedAt,
-  unread: messages.unread,
-  category: messages.category,
-  categoryRule: messages.categoryRule,
-  categorySetBy: messages.categorySetBy,
-  hasUnsubscribe: messages.listUnsubscribe,
-  summary: messages.summary,
-  modelCategory: messages.modelCategory,
-  confidence: messages.confidence,
-  priority: messages.priority,
-  deadline: messages.deadline,
-};
 
 export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyGmail) {
   /** Runs a Gmail call, turning problems such as an expired sign-in into a clear 503. */
@@ -80,7 +60,7 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
 
       const [rows, counts] = await Promise.all([
         db
-          .select(listColumns)
+          .select(summaryColumns)
           .from(messages)
           .where(where)
           .orderBy(desc(messages.receivedAt))
@@ -92,10 +72,7 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
           .groupBy(messages.category),
       ]);
       return {
-        messages: rows.map(({ hasUnsubscribe, ...row }) => ({
-          ...row,
-          hasUnsubscribe: hasUnsubscribe !== null,
-        })),
+        messages: rows.map(toSummary),
         counts: Object.fromEntries(counts.map((c) => [c.category ?? UNSORTED, c.count])),
       };
     },

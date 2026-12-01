@@ -1,0 +1,1 @@
+ALTER TABLE "messages" ADD COLUMN "alert_dismissed_at" timestamp with time zone;

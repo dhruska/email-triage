@@ -2,7 +2,13 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb } from './db/client.js';
 import { settings } from './db/schema.js';
 import { getTestDatabaseUrl } from './env.js';
-import { DEFAULT_SETTINGS, getAppSettings, setAppSetting, settingProblem } from './settings.js';
+import {
+  DEFAULT_SETTINGS,
+  getAppSettings,
+  setAppSetting,
+  settingProblem,
+  settingsProblem,
+} from './settings.js';
 import { resetDb } from './test/reset-db.js';
 
 const { db, close } = createDb(getTestDatabaseUrl());
@@ -16,6 +22,13 @@ describe('settings', () => {
       model: 'qwen3.6:35b',
       confidenceThreshold: 0.7,
       retentionMonths: 12,
+      digestMorning: '07:00',
+      digestEvening: '18:00',
+      alertVip: true,
+      alertSecurity: true,
+      alertBills: true,
+      alertPriority: true,
+      billDueDays: 3,
     });
   });
 
@@ -23,10 +36,19 @@ describe('settings', () => {
     await setAppSetting(db, 'model', 'qwen3:8b');
     await setAppSetting(db, 'confidenceThreshold', 0.8);
     await setAppSetting(db, 'retentionMonths', 6);
+    await setAppSetting(db, 'digestMorning', '06:30');
+    await setAppSetting(db, 'digestEvening', '21:15');
+    await setAppSetting(db, 'alertSecurity', false);
+    await setAppSetting(db, 'billDueDays', 7);
     expect(await getAppSettings(db)).toEqual({
+      ...DEFAULT_SETTINGS,
       model: 'qwen3:8b',
       confidenceThreshold: 0.8,
       retentionMonths: 6,
+      digestMorning: '06:30',
+      digestEvening: '21:15',
+      alertSecurity: false,
+      billDueDays: 7,
     });
   });
 
@@ -35,11 +57,30 @@ describe('settings', () => {
     expect(settingProblem('retentionMonths', 0)).toMatch(/between 1 and 120/);
     expect(settingProblem('retentionMonths', 2.5)).toMatch(/between 1 and 120/);
     expect(settingProblem('model', 'not a model!')).toMatch(/model name/);
+    expect(settingProblem('digestMorning', '7am')).toMatch(/such as 07:00/);
+    expect(settingProblem('digestEvening', '24:00')).toMatch(/such as 07:00/);
+    expect(settingProblem('billDueDays', 15)).toMatch(/between 1 and 14/);
+    expect(settingProblem('alertVip', 'yes' as unknown as boolean)).toMatch(/on or off/);
     await expect(setAppSetting(db, 'retentionMonths', 0)).rejects.toThrow();
   });
 
   it('falls back to the default when a stored value is unusable', async () => {
     await db.insert(settings).values({ key: 'retention_months', value: 'forever' });
     expect((await getAppSettings(db)).retentionMonths).toBe(12);
+    await db.insert(settings).values({ key: 'alert_vip', value: 'maybe' });
+    expect((await getAppSettings(db)).alertVip).toBe(true);
+  });
+
+  it('falls back to the default digest times if the stored ones cross', async () => {
+    await setAppSetting(db, 'digestMorning', '19:00');
+    expect(await getAppSettings(db)).toMatchObject({
+      digestMorning: '07:00',
+      digestEvening: '18:00',
+    });
+  });
+
+  it('wants the morning digest before the evening one', () => {
+    expect(settingsProblem({ ...DEFAULT_SETTINGS, digestMorning: '18:00' })).toMatch(/before/);
+    expect(settingsProblem(DEFAULT_SETTINGS)).toBeNull();
   });
 });

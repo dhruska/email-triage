@@ -27,6 +27,13 @@ describe('settings', () => {
       model: 'qwen3.6:35b',
       confidenceThreshold: 0.7,
       retentionMonths: 12,
+      digestMorning: '07:00',
+      digestEvening: '18:00',
+      alertVip: true,
+      alertSecurity: true,
+      alertBills: true,
+      alertPriority: true,
+      billDueDays: 3,
       modelStatus: { ready: 'qwen3.6:35b', checkedAt: '2026-12-01T12:00:00.000Z', problem: null },
     });
   });
@@ -47,6 +54,32 @@ describe('settings', () => {
     expect((await app.inject({ method: 'GET', url: '/api/settings' })).json().model).toBe(
       'qwen3.6:35b',
     );
+  });
+
+  it('saves the digest times and alert switches', async () => {
+    const response = await save({
+      digestMorning: '06:30',
+      digestEvening: '20:00',
+      alertBills: false,
+      billDueDays: 5,
+    });
+    expect(response.json()).toMatchObject({
+      digestMorning: '06:30',
+      digestEvening: '20:00',
+      alertBills: false,
+      billDueDays: 5,
+    });
+  });
+
+  it('refuses an evening digest earlier than the morning one', async () => {
+    const response = await save({ digestEvening: '06:00' });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().message).toMatch(/morning digest has to come before/);
+    await save({ digestMorning: '05:00', digestEvening: '06:00' });
+    expect((await app.inject({ method: 'GET', url: '/api/settings' })).json()).toMatchObject({
+      digestMorning: '05:00',
+      digestEvening: '06:00',
+    });
   });
 
   it('sorts stored mail again when the threshold changes', async () => {

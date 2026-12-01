@@ -127,7 +127,7 @@ const SAMPLES: Array<[number, Omit<FakeMessageInput, 'receivedAt'>]> = [
     {
       from: 'City Water <billing@citywater.example.com>',
       subject: 'Your water bill is due December 5',
-      text: 'Amount due: $61.40. Autopay is on and will charge your account on December 5.',
+      text: 'Amount due: $61.40, due by {in 2 days}. Autopay is on and will charge your account then.',
     },
   ],
   [
@@ -253,10 +253,21 @@ const SAMPLES: Array<[number, Omit<FakeMessageInput, 'receivedAt'>]> = [
   ],
 ];
 
+/** Replaces "{in N days}" with that date (YYYY-MM-DD), so due dates stay a few days ahead. */
+function datesFrom(now: Date, text: string | undefined): string | undefined {
+  return text?.replace(/\{in (\d+) days?\}/g, (_, days: string) =>
+    new Date(now.getTime() + Number(days) * 24 * HOUR).toISOString().slice(0, 10),
+  );
+}
+
 /** Fills a mailbox with the sample mail, dated relative to now. */
 export function seedMailbox(mailbox: FakeMailbox, now = new Date()) {
   for (const [hours, message] of [...SAMPLES].reverse()) {
-    mailbox.deliver({ ...message, receivedAt: new Date(now.getTime() - hours * HOUR) });
+    mailbox.deliver({
+      ...message,
+      text: datesFrom(now, message.text),
+      receivedAt: new Date(now.getTime() - hours * HOUR),
+    });
   }
 }
 

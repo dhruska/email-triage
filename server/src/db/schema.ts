@@ -90,6 +90,8 @@ export const messages = pgTable(
     amountCurrency: text('amount_currency'),
     /** Details pulled out by the model, such as a recruiter's company and role. */
     extracted: jsonb(),
+    /** When its Priority alert was dismissed; the email stays in the inbox. */
+    alertDismissedAt: timestamp('alert_dismissed_at', tz),
   },
   (table) => [
     index('messages_inbox_idx').on(table.inInbox, table.receivedAt),

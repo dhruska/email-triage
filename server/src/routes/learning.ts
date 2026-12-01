@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { CATEGORIES } from '../categories.js';
 import type { Db } from '../db/client.js';
 import { learnedExamples, messages, senderRules } from '../db/schema.js';
+import { SENDER_PATTERN } from '../rules/rules.js';
 import { resortStoredMessages } from '../sync/store.js';
 import { HttpError } from './http-error.js';
 
@@ -12,8 +13,6 @@ import { HttpError } from './http-error.js';
  * and Gmail's snippet only, never the body. Both can be removed in Settings.
  */
 
-/** An address (pat@acme.example) or a whole domain (@acme.example). */
-const SENDER = /^(?:[^\s@]+@|@)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
 const messageId = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } as const;
 
 export function registerLearningRoutes(app: FastifyInstance, db: Db) {
@@ -52,7 +51,7 @@ export function registerLearningRoutes(app: FastifyInstance, db: Db) {
     },
     async (request) => {
       const match = request.body.match.trim().toLowerCase();
-      if (!SENDER.test(match)) {
+      if (!SENDER_PATTERN.test(match)) {
         throw new HttpError(400, 'Enter an email address, or a domain written as @example.com.');
       }
       const { category } = request.body;

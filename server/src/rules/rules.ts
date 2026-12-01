@@ -43,9 +43,14 @@ const ORDERS =
 const BILLS =
   /\b(statement (is )?(ready|available)|(bill|payment) (is )?due|amount due|autopay|your (\w+ )?bill\b|minimum payment|invoice)\b/i;
 
-function senderMatches(address: string, match: string): boolean {
+/** How a VIP or sender rule is written: an address (pat@acme.example) or a domain (@acme.example). */
+export const SENDER_PATTERN = /^(?:[^\s@]+@|@)[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+
+/** Whether an address matches a VIP or sender rule. */
+export function senderMatches(address: string, match: string): boolean {
   const pattern = match.trim().toLowerCase();
-  return pattern.startsWith('@') ? address.endsWith(pattern) : address === pattern;
+  const from = address.toLowerCase();
+  return pattern.startsWith('@') ? from.endsWith(pattern) : from === pattern;
 }
 
 /** Sorts one message by its headers, or returns null to leave it Unsorted. */
