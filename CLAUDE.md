@@ -18,6 +18,7 @@ A private, self-hosted companion to Gmail: it sorts mail with rules and a local 
 ### Keep email content private
 
 - No email text goes to any cloud AI service. Classification runs on Ollama, on localhost only. `server/src/model/ollama.ts` is the only code that talks to it: it refuses addresses off this machine and Ollama's cloud models (which pass prompts to ollama.com), and only the worker and command-line scripts use it, never the web app. `repo-guards.test.ts` checks this.
+- Push notifications say only why and who from ("VIP · Jordan Lee"), never the subject or email text. Only `server/src/push/send.ts` sends them, encrypted, and only to the platforms' push services (Apple, Google, Mozilla, Microsoft). The signing key stays in the Keychain.
 - Logs and error messages never include message text, tokens or secrets. Register secrets with `keepSecret()` (`server/src/cli.ts`) so command output redacts them.
 - Store as little as possible: sync stores headers, labels and Gmail's snippet only, and the model adds a one-line summary, flags and extracted details. Bodies are fetched live to read or classify, and never stored or cached (see the spec's data table). Summaries and snippets of archived mail are cleared after the retention period (`server/src/classify/retention.ts`). Learned examples hold the sender, subject and snippet, never the body.
 - Emails are shown only in the sandboxed frame built by `client/src/lib/emailFrame.ts`: no scripts, remote content stripped before it reaches the frame, and a content policy as a backstop. Never render email HTML anywhere else.
@@ -36,21 +37,22 @@ This is a public repo. Code and generic defaults go here. Anything about a speci
 
 Modeled on Pretty Penny (`dhruska/pretty-penny`): same structure and conventions.
 
-| Part          | Choice                                                                        | Status   |
-| ------------- | ----------------------------------------------------------------------------- | -------- |
-| Workspaces    | npm workspaces: `server` (API, worker, scripts) and `client`                  | In place |
-| Language      | TypeScript, ESM, NodeNext on the server (`.js` suffixes on relative imports)  | In place |
-| Gmail         | `google-auth-library` (OAuth, PKCE) and `@googleapis/gmail`, only in `gmail/` | In place |
-| Server        | Fastify, Drizzle, Postgres 17 (its own database and user)                     | In place |
-| Dates         | `date-fns` and `@date-fns/tz`: digest times in the Mac's time zone            | In place |
-| Worker        | `server/src/worker.ts`, a separate process that syncs Gmail every minute      | In place |
-| Client        | React, Vite, TanStack Query, React Router, Tailwind; installable to a phone   | In place |
-| Tests         | Vitest; MSW and a fake Gmail (`server/src/fake-gmail/`) stand in for Google   | In place |
-| Browser tests | Playwright, against the fake Gmail, at desktop and phone sizes                | In place |
-| Service       | Two launchd agents (web app, worker), with scripts in `deploy/`               | In place |
-| Access        | Tailscale Services, limited to the owner; see `docs/self-hosting.md`          | In place |
-| CI            | GitHub Actions: secrets scan, lint, build, unit and browser tests             | In place |
-| Model         | Ollama on localhost, through the official `ollama` package, in the worker     | In place |
+| Part          | Choice                                                                            | Status   |
+| ------------- | --------------------------------------------------------------------------------- | -------- |
+| Workspaces    | npm workspaces: `server` (API, worker, scripts) and `client`                      | In place |
+| Language      | TypeScript, ESM, NodeNext on the server (`.js` suffixes on relative imports)      | In place |
+| Gmail         | `google-auth-library` (OAuth, PKCE) and `@googleapis/gmail`, only in `gmail/`     | In place |
+| Server        | Fastify, Drizzle, Postgres 17 (its own database and user)                         | In place |
+| Push          | `web-push` (Web Push with VAPID), sent by the worker; a service worker shows them | In place |
+| Dates         | `date-fns` and `@date-fns/tz`: digest times in the Mac's time zone                | In place |
+| Worker        | `server/src/worker.ts`, a separate process that syncs Gmail every minute          | In place |
+| Client        | React, Vite, TanStack Query, React Router, Tailwind; installable to a phone       | In place |
+| Tests         | Vitest; MSW and a fake Gmail (`server/src/fake-gmail/`) stand in for Google       | In place |
+| Browser tests | Playwright, against the fake Gmail, at desktop and phone sizes                    | In place |
+| Service       | Two launchd agents (web app, worker), with scripts in `deploy/`                   | In place |
+| Access        | Tailscale Services, limited to the owner; see `docs/self-hosting.md`              | In place |
+| CI            | GitHub Actions: secrets scan, lint, build, unit and browser tests                 | In place |
+| Model         | Ollama on localhost, through the official `ollama` package, in the worker         | In place |
 
 ## Conventions
 

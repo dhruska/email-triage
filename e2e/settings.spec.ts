@@ -63,7 +63,10 @@ test('turning off an alert type takes it off the Priority strip', async ({ page 
   await expect(page.getByRole('region', { name: 'Priority' })).toContainText('Security alert');
 
   await page.goto('/settings');
-  await page.getByRole('checkbox', { name: /^Security/ }).uncheck();
+  await page
+    .getByRole('region', { name: 'Priority alerts' })
+    .getByRole('checkbox', { name: /^Security/ })
+    .uncheck();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved')).toBeVisible();
 

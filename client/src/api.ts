@@ -126,6 +126,14 @@ export interface RecruiterFilters {
   inbox?: boolean;
 }
 
+export interface PushDeviceInfo {
+  id: number;
+  endpoint: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
 export interface MessageContent {
   id: string;
   subject: string;
@@ -172,6 +180,16 @@ export interface Settings {
   recruiterCurrency: string;
   recruiterLocations: string[];
   recruiterRemoteOk: boolean;
+  /** Which kinds of Priority alert also send a push notification. */
+  pushVip: boolean;
+  pushSecurity: boolean;
+  pushBills: boolean;
+  pushPriority: boolean;
+  pushRecruiter: boolean;
+  /** Notifications wait during quiet hours (HH:MM, may cross midnight). */
+  quietHours: boolean;
+  quietStart: string;
+  quietEnd: string;
   modelStatus: {
     ready: string | null;
     checkedAt: string | null;
@@ -265,6 +283,16 @@ export const api = {
   },
   saveRecruiterDetails: (messageId: string, details: RecruiterDetails) =>
     request<{ saved: boolean }>('/recruiters/details', 'POST', { messageId, details }),
+  pushKey: () => request<{ publicKey: string }>('/push/key'),
+  pushDevices: () => request<{ devices: PushDeviceInfo[] }>('/push/devices'),
+  addPushDevice: (subscription: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    name: string;
+  }) => request<{ id: number }>('/push/devices', 'POST', subscription),
+  removePushDevice: (endpoint: string) =>
+    request<{ removed: boolean }>('/push/devices/remove', 'POST', { endpoint }),
+  testPush: (endpoint: string) => request<{ sent: boolean }>('/push/test', 'POST', { endpoint }),
   unsubscribeQueue: () => request<UnsubscribeQueue>('/unsubscribe'),
   unsubscribe: (address: string) => request<UnsubscribeResult>('/unsubscribe', 'POST', { address }),
   unsubscribeDone: (address: string, method: 'link' | 'mailto') =>

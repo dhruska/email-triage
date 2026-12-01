@@ -6,6 +6,9 @@ import { createGmailClient } from '../../server/src/gmail/api';
 import { lazyGmail } from '../../server/src/gmail/connection';
 import { createModelClient } from '../../server/src/model/ollama';
 import { syncOnce } from '../../server/src/sync/sync';
+import { notifyNewAlerts } from '../../server/src/push/notify';
+import { sendPush } from '../../server/src/push/send';
+import webpush from 'web-push';
 import { FAKE_GMAIL_PORT, FAKE_OLLAMA_PORT } from '../../playwright.config';
 
 const FAKE_GMAIL = `http://127.0.0.1:${FAKE_GMAIL_PORT}`;
@@ -112,4 +115,34 @@ export const deliver = (message?: object) => control('deliver', message ? { mess
 export async function oneClicks(): Promise<string[]> {
   const response = await fetch(`${FAKE_GMAIL}/control/one-clicks`);
   return ((await response.json()) as { links: string[] }).links;
+}
+
+/** The fake push service's address for a made-up device. */
+export const fakePushEndpoint = (name: string) => `${FAKE_GMAIL}/push/${name}`;
+
+/** Notifications the app sent to the fake push service: sizes only, since they're encrypted. */
+export async function pushes(): Promise<
+  Array<{ path: string; bytes: number; signed: boolean; encrypted: boolean }>
+> {
+  const response = await fetch(`${FAKE_GMAIL}/control/pushes`);
+  return ((await response.json()) as { pushes: [] }).pushes;
+}
+
+/** Sends notifications for new Priority alerts, as the worker does each minute. */
+export async function notifyNow() {
+  const { db, close } = createDb(testDatabaseUrl());
+  const keys = webpush.generateVAPIDKeys();
+  try {
+    return await notifyNewAlerts(db, {
+      now: new Date(),
+      send: (device, message) =>
+        sendPush(device, message, {
+          keys,
+          contact: 'mailto:email-triage@example.com',
+          fakeOrigin: `${FAKE_GMAIL}/`,
+        }),
+    });
+  } finally {
+    await close();
+  }
 }

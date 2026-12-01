@@ -14,6 +14,10 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
+    files: ['client/public/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     files: ['server/**/*.ts', 'e2e/**/*.ts', '*.{js,ts}'],
     languageOptions: { globals: globals.node },
   },

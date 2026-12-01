@@ -152,6 +152,8 @@ Spam never goes in the queue, because unsubscribing from real spam confirms the 
 
 Alerts appear in the Priority strip at the top of the Digest. Each kind can be turned off in Settings. An alert lasts until the email leaves the inbox or is dismissed; reading it doesn't clear it.
 
+**Push notifications.** Each new alert can also reach a phone or computer that turned notifications on in Settings, once per email, within a minute or two. They use standard Web Push through the device's own push service (Apple's for an iPhone, with the app on the Home Screen): no account or third-party relay, and the content is encrypted so only the device can read it. The push service sees only that a small encrypted message went to the device, and when. A notification says why and who from, such as "VIP · Jordan Lee," never the subject or any email text, since it can show on a locked screen. More than two new alerts at once arrive as one notification. Each kind can be turned off for notifications alone, and optional quiet hours hold alerts until they end. Signing out of a device turns its notifications off.
+
 | Trigger              | Rule                                                                                                                                                                                                                              |
 | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | VIP sender           | Any sender on the VIP list (empty by default)                                                                                                                                                                                     |
@@ -183,6 +185,7 @@ Receipts can be sent to a budgeting app as suggested transactions. It's off unle
 | Attachments                                     | No                                                                         |
 | Gmail refresh token                             | Only in the macOS Keychain                                                 |
 
+- Push notifications go only to the platforms' own push services, encrypted for the device, and carry only the alert's reason and sender. The push signing key is in the macOS Keychain.
 - Ollama listens on localhost only, and nothing calls a cloud model. The app refuses an `OLLAMA_URL` off this machine and refuses Ollama's cloud models, which would send the prompt to ollama.com; the self-hosting guide also turns Ollama's cloud features off. Only the worker talks to the model.
 - The app is reachable only on the tailnet, and only after signing in. Tailscale's access rules limit its Service to the owner's own user, and the server refuses requests addressed to any host name but its own.
 - Its Postgres user can read only its own database.
@@ -224,8 +227,8 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for VIP senders, sender rules, alerts and digest times. Recruiter-match alerts come with the recruiter criteria in Milestone 6.
 5. **Unsubscribe queue:** the queue from stored inbox mail (no All Mail scan), one-click unsubscribe with its safety checks, and the follow-up check.
 6. **Recruiter log:** extracted details (read again for mail moved to Recruiter by hand), corrections by hand, filters, the recruiter criteria setting, and recruiter-match alerts.
-7. **Budgeting-app integration:** the webhook, the Amazon and Venmo parsers, and the Receipts screen.
+7. **Budgeting-app integration:** deferred. The webhook, the Amazon and Venmo parsers, and the Receipts screen are on hold; Pretty Penny would first need an endpoint to receive them.
 8. **Push notifications** for Priority alerts.
-9. **Auto-send** for trusted receipt parsers.
+9. **Auto-send** for trusted receipt parsers: deferred with Milestone 7.
 
 Possible later options, not scheduled: category labels in Gmail (`Triage/…`), and sorting stored mail again after switching models.

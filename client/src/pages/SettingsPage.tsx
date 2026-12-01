@@ -2,6 +2,7 @@ import { api, type Settings } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { DeviceNotifications } from '@/components/DeviceNotifications';
 import { MoveToSelect } from '@/components/MoveToSelect';
 import { CATEGORY_NAMES, type Category } from '@/lib/categories';
 import { timeAgo } from '@/lib/time';
@@ -44,6 +45,14 @@ const ALERT_SWITCHES = [
   },
 ] as const;
 
+const PUSH_SWITCHES = [
+  { key: 'pushVip', name: 'VIP senders' },
+  { key: 'pushSecurity', name: 'Security' },
+  { key: 'pushBills', name: 'Bills due soon' },
+  { key: 'pushPriority', name: 'Marked priority by the model' },
+  { key: 'pushRecruiter', name: 'Recruiter match' },
+] as const;
+
 /** Digest times, alerts, the model and retention; a form that saves only what changed. */
 function SettingsForm({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient();
@@ -64,6 +73,16 @@ function SettingsForm({ settings }: { settings: Settings }) {
   const [places, setPlaces] = useState(settings.recruiterLocations);
   const [newPlace, setNewPlace] = useState('');
   const [remoteOk, setRemoteOk] = useState(settings.recruiterRemoteOk);
+  const [pushKinds, setPushKinds] = useState({
+    pushVip: settings.pushVip,
+    pushSecurity: settings.pushSecurity,
+    pushBills: settings.pushBills,
+    pushPriority: settings.pushPriority,
+    pushRecruiter: settings.pushRecruiter,
+  });
+  const [quiet, setQuiet] = useState(settings.quietHours);
+  const [quietStart, setQuietStart] = useState(settings.quietStart);
+  const [quietEnd, setQuietEnd] = useState(settings.quietEnd);
 
   function addPlace() {
     const place = newPlace.trim();
@@ -106,6 +125,12 @@ function SettingsForm({ settings }: { settings: Settings }) {
       changes.recruiterLocations = allPlaces;
     }
     if (remoteOk !== settings.recruiterRemoteOk) changes.recruiterRemoteOk = remoteOk;
+    for (const key of Object.keys(pushKinds) as Array<keyof typeof pushKinds>) {
+      if (pushKinds[key] !== settings[key]) changes[key] = pushKinds[key];
+    }
+    if (quiet !== settings.quietHours) changes.quietHours = quiet;
+    if (quietStart !== settings.quietStart) changes.quietStart = quietStart;
+    if (quietEnd !== settings.quietEnd) changes.quietEnd = quietEnd;
     if (Object.keys(changes).length > 0) save.mutate(changes);
   }
 
@@ -185,6 +210,73 @@ function SettingsForm({ settings }: { settings: Settings }) {
             From 1 to 14. A bill alerts this many days ahead, until the end of its due date.
           </p>
         </div>
+      </Section>
+
+      <Section title="Notifications">
+        <p className="text-sm text-muted-foreground">
+          Priority alerts can reach your phone even when Email Triage is closed. They come through
+          your device’s own push service, encrypted so only the device can read them, and say only
+          why and who from, never the subject.
+        </p>
+        <DeviceNotifications />
+        <div className="space-y-2.5">
+          <p className="text-sm font-medium">Notify me about</p>
+          {PUSH_SWITCHES.map(({ key, name }) => (
+            <label key={key} className="flex items-center gap-3 text-sm">
+              <input
+                type="checkbox"
+                className="size-4 shrink-0 accent-[var(--primary)]"
+                checked={pushKinds[key]}
+                onChange={(event) =>
+                  setPushKinds((current) => ({ ...current, [key]: event.target.checked }))
+                }
+              />
+              {name}
+            </label>
+          ))}
+        </div>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 shrink-0 accent-[var(--primary)]"
+            checked={quiet}
+            onChange={(event) => setQuiet(event.target.checked)}
+          />
+          <span>
+            <span className="font-medium">Quiet hours</span>
+            <span className="block text-muted-foreground">
+              Alerts wait, then arrive together when quiet hours end.
+            </span>
+          </span>
+        </label>
+        {quiet && (
+          <div className="flex flex-wrap gap-4 pl-7">
+            <div className="space-y-1">
+              <Label htmlFor="quiet-start">From</Label>
+              <Input
+                id="quiet-start"
+                type="time"
+                step={60}
+                required
+                value={quietStart}
+                onChange={(event) => setQuietStart(event.target.value)}
+                className="w-36"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="quiet-end">Until</Label>
+              <Input
+                id="quiet-end"
+                type="time"
+                step={60}
+                required
+                value={quietEnd}
+                onChange={(event) => setQuietEnd(event.target.value)}
+                className="w-36"
+              />
+            </div>
+          </div>
+        )}
       </Section>
 
       <Section title="Recruiter criteria">

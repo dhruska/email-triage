@@ -169,6 +169,12 @@ On your phone and laptop, open `https://mail.your-tailnet.ts.net` and sign in. Y
 
 On an iPhone, in Safari, tap Share, then **Add to Home Screen**, for an icon that opens Email Triage full screen.
 
+### Notifications
+
+Priority alerts can reach your phone when the app is closed. On an iPhone (iOS 16.4 or later), open Email Triage from the Home Screen icon, go to Settings, tap **Notify this device**, allow notifications, and tap **Send a test**. Each device turns them on for itself.
+
+They come through Apple's push service (Google's or Mozilla's on other devices), encrypted so only your device can read them, with no account to set up. The signing key is made the first time and kept in the Keychain under "Email Triage." Each notification says only why and who from, never the subject.
+
 ### Checking how well it sorts
 
 Once you've sorted some mail by hand, or added sender rules, measure the model against your own choices:
@@ -246,5 +252,6 @@ Start with `deploy/status.sh`, which checks each part.
 - **The address doesn't load**: check that Tailscale is connected on the device you're using, and that the grant in step 4 names the address you sign in to Tailscale with.
 - **A backup folder fails**: the status line says why. "Doesn't exist" usually means the drive isn't connected. "Not allowed" means the Full Disk Access step under Backing up is needed again.
 - **Unsubscribe shows a link instead of unsubscribing**: the app one-clicks only when Gmail confirms the sender signed the unsubscribe headers, and only to a secure public web address. The message says which check failed. Use the link or email it shows, then tap "I've unsubscribed."
+- **Notifications don't arrive**: send a test from Settings. On an iPhone, the app must be opened from its Home Screen icon, and notifications allowed for it under Settings → Notifications. If the test fails, the worker's log says why; a device whose push address stopped working is removed, so turn notifications on again there. If Apple refuses the signature, set `PUSH_CONTACT` in `.env` to a `mailto:` address of yours and restart the services.
 - **Forgot the password**: `npm run set-password` sets a new one and signs out every device.
 - **Stopping Email Triage**: `deploy/uninstall-service.sh` stops and removes both services. Your data stays in Postgres and the Gmail sign-in stays in your Keychain; `deploy/install-service.sh` brings it back.
