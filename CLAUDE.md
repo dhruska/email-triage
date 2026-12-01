@@ -41,6 +41,7 @@ Modeled on Pretty Penny (`dhruska/pretty-penny`): same structure and conventions
 | Language      | TypeScript, ESM, NodeNext on the server (`.js` suffixes on relative imports)  | In place |
 | Gmail         | `google-auth-library` (OAuth, PKCE) and `@googleapis/gmail`, only in `gmail/` | In place |
 | Server        | Fastify, Drizzle, Postgres 17 (its own database and user)                     | In place |
+| Dates         | `date-fns` and `@date-fns/tz`: digest times in the Mac's time zone            | In place |
 | Worker        | `server/src/worker.ts`, a separate process that syncs Gmail every minute      | In place |
 | Client        | React, Vite, TanStack Query, React Router, Tailwind; installable to a phone   | In place |
 | Tests         | Vitest; MSW and a fake Gmail (`server/src/fake-gmail/`) stand in for Google   | In place |

@@ -91,7 +91,7 @@ Each email gets one category plus a few flags. Rules sort what they can, and the
 | Orders & shipping    | Order updates and tracking                                           | Suggested for archive                                      |
 | Newsletters & promos | Bulk mail with a `List-Unsubscribe` header                           | Suggested for archive; counts toward the unsubscribe queue |
 | FYI                  | Other automated notifications                                        | Suggested for archive                                      |
-| Spam                 | Junk that got past Gmail's filter                                    | Suggested for Gmail spam                                   |
+| Spam                 | Junk that got past Gmail's filter                                    | Pointed out in the digest, to mark as spam in Gmail        |
 
 **Flags:** `priority`, `deadline` (with the date) and `amount` (with the value).
 
@@ -125,14 +125,14 @@ The model never triggers an action, so an email that tries to talk it into a cat
 
 ## Screens
 
-| Screen            | What it does                                                                                                                                                                                                         |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Digest (home)     | A Priority strip, counts by category since the last digest, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Morning and evening editions at configurable times |
-| Inbox             | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read                                                                                                 |
-| Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                           |
-| Recruiter log     | Company, role, level, pay, location, remote-friendly or not, and date; filterable, each row linking to its email                                                                                                     |
-| Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                           |
-| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, digest times, model, retention                                                                                                                           |
+| Screen            | What it does                                                                                                                                                                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Digest (home)     | A Priority strip, counts by category since the last digest, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Morning and evening editions at configurable times. Worked out live from inbox mail whenever it's opened; nothing is saved |
+| Inbox             | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read                                                                                                                                                                         |
+| Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                                   |
+| Recruiter log     | Company, role, level, pay, location, remote-friendly or not, and date; filterable, each row linking to its email                                                                                                                                                                             |
+| Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                                   |
+| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, digest times, model, retention                                                                                                                                                                                                   |
 
 ## Unsubscribe flow
 
@@ -149,15 +149,15 @@ Spam never goes in the queue, because unsubscribing from real spam confirms the 
 
 ## Priority alerts
 
-Alerts appear in the Priority strip at the top of the Digest. All rules are edited in Settings.
+Alerts appear in the Priority strip at the top of the Digest. Each kind can be turned off in Settings. An alert lasts until the email leaves the inbox or is dismissed; reading it doesn't clear it.
 
-| Trigger              | Rule                                                                                                                                                                                           |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| VIP sender           | Any sender on the VIP list (empty by default)                                                                                                                                                  |
-| Security alert       | A new sign-in or password reset                                                                                                                                                                |
-| Bill due soon        | A due date within 3 days                                                                                                                                                                       |
-| Recruiter match      | Meets the recruiter criteria: `{ minPay, locations[], remoteOk }`. No criteria are set by default. Outreach that doesn't state pay gets no alert, but stays in the log with pay marked unknown |
-| Model marks priority | A real person with a deadline or a direct question                                                                                                                                             |
+| Trigger              | Rule                                                                                                                                                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VIP sender           | Any sender on the VIP list (empty by default)                                                                                                                                                               |
+| Security alert       | A new sign-in or password reset. Verification and two-factor codes don't alert, since you asked for them                                                                                                    |
+| Bill due soon        | A due date within 3 days (a setting, 1–14), until the end of the due date                                                                                                                                   |
+| Recruiter match      | Milestone 6. Meets the recruiter criteria: `{ minPay, locations[], remoteOk }`. No criteria are set by default. Outreach that doesn't state pay gets no alert, but stays in the log with pay marked unknown |
+| Model marks priority | A real person with a deadline or a direct question                                                                                                                                                          |
 
 ## Budgeting-app integration (optional)
 
@@ -218,9 +218,9 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 1. **Gmail sign-in:** OAuth, Keychain storage, and confirming the token stays valid past 7 days. Fall back to IMAP if it doesn't.
 2. **Rules-only triage:** sync with the rate limiter and 429 backoff, the first-run backfill with progress shown in the UI, rule-based categories, the inbox view, reading, archiving and bulk-archiving. Also what's needed to use it from a phone: the password sign-in, the launchd service, the Tailscale address, update and status scripts, backups, the installable home-screen app, and CI.
 3. **Local model:** Ollama, model-based sorting, the Unsorted list, learning from corrections, settings for the model and retention, and clearing summaries and snippets of archived mail after the retention period.
-4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for rules.
+4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for VIP senders, sender rules, alerts and digest times. Recruiter-match alerts come with the recruiter criteria in Milestone 6.
 5. **Unsubscribe queue:** the 90-day header scan, one-click unsubscribe, and the follow-up check.
-6. **Recruiter log:** extracted details, filters, and criteria-based alerts.
+6. **Recruiter log:** extracted details, filters, the recruiter criteria setting, and recruiter-match alerts.
 7. **Budgeting-app integration:** the webhook, the Amazon and Venmo parsers, and the Receipts screen.
 8. **Push notifications** for Priority alerts.
 9. **Auto-send** for trusted receipt parsers.
