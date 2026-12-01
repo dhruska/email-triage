@@ -91,6 +91,7 @@ describe('classify', () => {
       {
         model: 'qwen3.6:35b',
         subject: 'Staff PM role at Acme (remote)',
+        exampleSubjects: [],
         format: JSON_SCHEMA,
         think: false,
         options: { temperature: 0, num_ctx: 8192 },

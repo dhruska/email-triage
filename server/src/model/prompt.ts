@@ -9,6 +9,8 @@ import type { EmailForModel } from './email-text.js';
 
 /** An email the user sorted by hand and saved as an example. No body text: it's never stored. */
 export interface LearnedExample {
+  /** The Gmail message it came from, when known. */
+  messageId?: string;
   fromAddress: string;
   fromName: string;
   subject: string;

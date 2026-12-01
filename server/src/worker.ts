@@ -1,4 +1,5 @@
 import { createClassifier } from './classify/classifier.js';
+import { clearOldText } from './classify/retention.js';
 import { createDb } from './db/client.js';
 import { getDatabaseUrl, getFakeGmailUrl, getOllamaUrl } from './env.js';
 import { connectGmail, lazyGmail } from './gmail/connection.js';
@@ -9,13 +10,14 @@ import { resortStoredMessages } from './sync/store.js';
 import { createWorker } from './sync/worker.js';
 
 /*
- * The worker: a separate process that syncs Gmail every minute and sorts new mail with the local
- * model, so neither a slow sync nor a slow model holds up the app. Sync and sorting run side by
+ * The worker: a separate process that syncs Gmail every minute, sorts new mail with the local
+ * model and clears old text daily, so neither a slow sync nor a slow model holds up the app. Sync and sorting run side by
  * side and share one Gmail connection and rate limiter. It logs counts and problems only, never
  * email text.
  */
 
 const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 /** How often the model is checked again with nothing to sort, so Settings stays current. */
 const MODEL_CHECK_MS = 10 * MINUTE_MS;
 const log = (text: string) => console.log(`${new Date().toISOString()} ${text}`);
@@ -65,9 +67,20 @@ const resorted = await resortStoredMessages(db);
 if (resorted > 0) log(`Sorted ${resorted} stored message(s) again with the current rules`);
 
 async function syncLoop() {
+  let lastCleared = 0;
   while (!stopping) {
     const result = await worker.tick();
     if (result && result.fetched > 0) wakeClassifier?.();
+    // Once a day: clear the summaries and snippets of mail archived past the retention period.
+    if (Date.now() - lastCleared > DAY_MS) {
+      try {
+        const cleared = await clearOldText(db, new Date());
+        if (cleared > 0) log(`Cleared the text of ${cleared} email(s) past the retention period`);
+        lastCleared = Date.now();
+      } catch (error) {
+        log(`Couldn’t clear old text (${error instanceof Error ? error.name : 'error'})`);
+      }
+    }
     await sleep(MINUTE_MS);
   }
 }

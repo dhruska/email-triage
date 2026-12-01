@@ -107,6 +107,7 @@ export async function loadExamples(db: Db, limit = 200): Promise<LearnedExample[
     isCategory(row.category)
       ? [
           {
+            messageId: row.messageId,
             fromAddress: row.fromAddress,
             fromName: row.fromName,
             subject: row.subject,

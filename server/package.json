@@ -9,6 +9,7 @@
     "gmail:sign-in": "tsx src/gmail-sign-in.ts",
     "gmail:inbox": "tsx src/gmail-inbox.ts",
     "model:check": "tsx src/model-check.ts",
+    "model:eval": "tsx src/model-eval.ts",
     "gmail:sign-out": "tsx src/gmail-sign-out.ts",
     "dev": "tsx watch src/index.ts",
     "start:test": "tsx src/index.ts",

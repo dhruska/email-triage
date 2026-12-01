@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Checks that Postgres, Email Triage's two services, Gmail sync, Tailscale's HTTPS address and
-# backups are all working.
+# Checks that Postgres, Email Triage's two services, Gmail sync, the local model, Tailscale's HTTPS
+# address and backups are all working.
 set -o pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -49,6 +49,44 @@ if [[ -n "$DB" ]]; then
     problems=$((problems + 1))
   else
     echo "OK    Gmail synced ${age}s ago"
+  fi
+fi
+
+# The local model: Ollama answering on this Mac only, with cloud features off and the chosen model
+# downloaded, and how sorting is going.
+OLLAMA="${OLLAMA_URL:-$(setting OLLAMA_URL)}"
+OLLAMA="${OLLAMA:-http://127.0.0.1:11434}"
+if curl -fsS "$OLLAMA/api/version" >/dev/null 2>&1; then
+  echo "OK    Ollama answers at $OLLAMA"
+  ollama_port="${${OLLAMA##*:}%/}"
+  if lsof -nP -iTCP:"$ollama_port" -sTCP:LISTEN 2>/dev/null | awk 'NR > 1 { print $9 }' |
+    grep -qvE '^(127\.0\.0\.1|\[::1\]):'; then
+    echo "FAIL  Ollama can be reached from other devices. Unset OLLAMA_HOST and restart it."
+    problems=$((problems + 1))
+  else
+    echo "OK    Ollama listens only on this Mac"
+  fi
+  model=""
+  [[ -n "$DB" ]] && model="$("$PG_BIN/psql" -qAt "$DB" -c "select value from settings where key = 'model'" 2>/dev/null)"
+  model="${model:-qwen3.6:35b}"
+  [[ "${model##*/}" == *:* ]] || model="$model:latest"
+  check "The model $model is downloaded" "curl -fsS $OLLAMA/api/tags | grep -qF '\"name\":\"$model\"'"
+else
+  echo "FAIL  Ollama doesn't answer at $OLLAMA. Start it: brew services start ollama"
+  problems=$((problems + 1))
+fi
+if grep -qE '"disable_ollama_cloud" *: *true' "$HOME/.ollama/server.json" 2>/dev/null; then
+  echo "OK    Ollama's cloud features are off"
+else
+  echo "WARN  Ollama's cloud features are on. The app never uses cloud models, but see docs/self-hosting.md to turn them off."
+fi
+if [[ -n "$DB" ]]; then
+  sorting="$("$PG_BIN/psql" -qAt "$DB" -c "select coalesce((select model_problem_message from sync_state), ''), (select count(*) from messages where classify_status = 'pending' and in_inbox)" 2>/dev/null)"
+  if [[ -n "${sorting%|*}" ]]; then
+    echo "FAIL  Sorting: ${sorting%|*}"
+    problems=$((problems + 1))
+  elif [[ -n "$sorting" ]]; then
+    echo "OK    Sorting with the local model (${sorting##*|} waiting)"
   fi
 fi
 

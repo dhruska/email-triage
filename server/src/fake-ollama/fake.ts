@@ -24,6 +24,8 @@ export interface FakeChatRequest {
   model: string;
   /** The email's subject, as the fake read it from the prompt. */
   subject: string;
+  /** Subjects of the learned examples in the prompt. */
+  exampleSubjects: string[];
   format: unknown;
   think: unknown;
   options: unknown;
@@ -117,6 +119,10 @@ export class FakeOllama {
     if (this.mode === 'error') return { status: 500, body: { error: 'fake failure' } };
     const request = (body ?? {}) as Record<string, unknown>;
 
+    if (method === 'GET' && path === '/api/version') {
+      return { status: 200, body: { version: '0.0.0-fake' } };
+    }
+
     if (method === 'GET' && path === '/api/tags') {
       return {
         status: 200,
@@ -157,9 +163,14 @@ export class FakeOllama {
       const { subject, body: text } = readPrompt(
         (request.messages ?? []) as Array<{ role: string; content: string }>,
       );
+      const system =
+        ((request.messages ?? []) as Array<{ role: string; content: string }>).find(
+          (m) => m.role === 'system',
+        )?.content ?? '';
       this.chats.push({
         model: String(request.model),
         subject,
+        exampleSubjects: [...system.matchAll(/\| Subject: (.*?) \| Preview:/g)].map((m) => m[1]!),
         format: request.format,
         think: request.think,
         options: request.options,

@@ -4,11 +4,12 @@ This guide sets up Email Triage on a Mac that stays on at home, such as a Mac mi
 
 When you're done:
 
-- Postgres and Email Triage's two services, the web app and the worker that syncs Gmail, start on their own whenever you log in to the Mac.
+- Postgres, Ollama and Email Triage's two services, the web app and the worker that syncs and sorts Gmail, start on their own whenever you log in to the Mac.
+- Mail is sorted by a local model in Ollama, on this Mac. Email text never goes to a cloud AI service.
 - Email Triage is reachable only on your tailnet, only by you, at its own HTTPS address like `https://mail.your-tailnet.ts.net`, through [Tailscale Services](https://tailscale.com/docs/features/tailscale-services). Nothing is open to your home network or the internet.
 - Updating is one command.
 
-You'll need an Apple silicon Mac on macOS 13 or later, a Tailscale account with this Mac and your other devices on it, a Google Cloud project set up as in [Setting up Google Cloud](google-cloud-setup.md), and about half an hour.
+You'll need an Apple silicon Mac on macOS 13 or later with 32 GB of memory or more for the default model, a Tailscale account with this Mac and your other devices on it, a Google Cloud project set up as in [Setting up Google Cloud](google-cloud-setup.md), and about half an hour.
 
 ## 1. Set up the Mac
 
@@ -45,6 +46,29 @@ Email Triage runs as you, in your login session, because the worker reads the Gm
 
    Postgres listens only on the Mac itself, so other devices can't reach it.
 
+6. Install [Ollama](https://ollama.com), which runs the model that sorts mail, and start it. Like Postgres, it listens only on the Mac itself; don't set `OLLAMA_HOST`, which would open it to other devices.
+
+   ```sh
+   brew install ollama
+   brew services start ollama
+   ```
+
+7. Turn off Ollama's cloud features. Ollama can run "cloud" models that send what they're given to ollama.com. Email Triage refuses those models anyway; this switches them off in Ollama too. If `~/.ollama/server.json` already exists, add the setting to it instead.
+
+   ```sh
+   mkdir -p ~/.ollama
+   echo '{"disable_ollama_cloud": true}' > ~/.ollama/server.json
+   brew services restart ollama
+   ```
+
+8. Download the model, about 23 GB:
+
+   ```sh
+   ollama pull qwen3.6:35b
+   ```
+
+   To use another model, download it and choose it in the app's **Settings**. Cloud models, whose names end in `cloud`, aren't accepted.
+
 ## 3. Get the code
 
 ```sh
@@ -77,9 +101,10 @@ The server answers only to `PUBLIC_URL`'s host and to this Mac's own addresses, 
 npm run build
 npm run db:migrate
 npm run set-password
+npm run model:check
 ```
 
-`set-password` asks for the password you'll sign in with, twice, without showing it. It must be at least 12 characters.
+`set-password` asks for the password you'll sign in with, twice, without showing it. It must be at least 12 characters. `model:check` confirms Ollama is running with the model, that the model runs on this Mac, and that cloud features are off, then times it on three made-up emails. The first email is slow while the model loads.
 
 ## 5. Sign in to Gmail
 
@@ -99,7 +124,7 @@ deploy/install-service.sh
 deploy/status.sh
 ```
 
-Both services start now and whenever you log in, and restart if they stop. The worker's first sync fetches the headers of everything in your inbox; the app shows its progress. `status.sh` should show everything OK except Tailscale, which comes next.
+Both services start now and whenever you log in, and restart if they stop. The worker's first sync fetches the headers of everything in your inbox; the app shows its progress. Then the local model reads the mail the rules couldn't sort, plus mail in Needs you, Bills, Security and Receipts, newest first. That takes a few seconds per email, so a large inbox can take hours; the app shows how many are left, and new mail goes ahead of the backlog. `status.sh` should show everything OK except Tailscale, which comes next.
 
 ## 7. Give it an address through Tailscale
 
@@ -144,6 +169,16 @@ On your phone and laptop, open `https://mail.your-tailnet.ts.net` and sign in. Y
 
 On an iPhone, in Safari, tap Share, then **Add to Home Screen**, for an icon that opens Email Triage full screen.
 
+### Checking how well it sorts
+
+Once you've sorted some mail by hand, or added sender rules, measure the model against your own choices:
+
+```sh
+npm run model:eval
+```
+
+It fetches each of those emails from Gmail, sorts it, and lets it go, printing only counts: how many it got right, by category and by how sure it was, and how long each took. Nothing is saved. Add `-- --model <name>` to try another downloaded model before switching to it in Settings, or `-- --limit 200` to measure more. If it's often right when it's unsure, lower **Confidence needed** in Settings; if it's often wrong when it's sure, raise it.
+
 ## Updating
 
 ```sh
@@ -155,7 +190,7 @@ It gets the latest code, installs, builds, updates the database, restarts both s
 
 ## Backing up
 
-Every night at 3am, Email Triage saves a copy of its database to each backup folder you choose, checks that the copy reads back, and removes old ones. It keeps every backup from the last 30 days, plus the first backup of each month for a year. Backups hold the same trimmed-down data as the database: headers, snippets, categories and your settings, never full emails or the Gmail token. That's still private, so backups should only go somewhere encrypted.
+Every night at 3am, Email Triage saves a copy of its database to each backup folder you choose, checks that the copy reads back, and removes old ones. It keeps every backup from the last 30 days, plus the first backup of each month for a year. Backups hold the same trimmed-down data as the database: headers, snippets, summaries, categories and your settings, never full emails or the Gmail token. That's still private, so backups should only go somewhere encrypted.
 
 1. **Choose encrypted folders.** `~/Library/Application Support/Email Triage/backups` is on this Mac's FileVault-encrypted disk. For a copy that survives losing the Mac, add a folder on an external drive formatted **APFS (Encrypted)**, or in iCloud Drive with **Advanced Data Protection** turned on.
 
@@ -203,6 +238,9 @@ Start with `deploy/status.sh`, which checks each part.
 - **A service isn't loaded**: `deploy/install-service.sh`.
 - **Email Triage doesn't answer**: read the end of its log, `~/Library/Logs/EmailTriage/com.emailtriage.server.log`. A wrong `DATABASE_URL` shows up there.
 - **Gmail sync shows a problem**: the message says what to do. Signing in again is `npm run gmail:sign-in`, at the Mac. If it happens every 7 days, the Google Cloud project is still in Testing; see [Setting up Google Cloud](google-cloud-setup.md). The worker's log is `~/Library/Logs/EmailTriage/com.emailtriage.worker.log`; it never contains email text.
+- **The app says the local model isn't running**: `brew services restart ollama`, then `npm run model:check`. Until it's back, new mail keeps its rule category or waits in Unsorted, and is sorted once the model returns.
+- **The model isn't downloaded**: `ollama pull` followed by the model's name in Settings.
+- **Sorting is slow or the Mac runs out of memory**: choose a smaller model in Settings, such as `qwen3:8b`, after downloading it. `npm run model:eval -- --model qwen3:8b` shows how well it sorts first.
 - **"This address isn't one Email Triage answers to"**: `PUBLIC_URL` in `.env` doesn't match the address you opened. Fix it, then `deploy/install-service.sh`.
 - **Tailscale isn't serving**: `tailscale serve status`. If `svc:mail` is missing, run step 7's `tailscale serve --service=…` again.
 - **The address doesn't load**: check that Tailscale is connected on the device you're using, and that the grant in step 4 names the address you sign in to Tailscale with.
