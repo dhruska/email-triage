@@ -1,11 +1,15 @@
 import { OAuth2Client } from 'google-auth-library';
 import postgres from 'postgres';
 import { createDb } from '../../server/src/db/client';
+import { createClassifier } from '../../server/src/classify/classifier';
 import { createGmailClient } from '../../server/src/gmail/api';
+import { lazyGmail } from '../../server/src/gmail/connection';
+import { createModelClient } from '../../server/src/model/ollama';
 import { syncOnce } from '../../server/src/sync/sync';
-import { FAKE_GMAIL_PORT } from '../../playwright.config';
+import { FAKE_GMAIL_PORT, FAKE_OLLAMA_PORT } from '../../playwright.config';
 
 const FAKE_GMAIL = `http://127.0.0.1:${FAKE_GMAIL_PORT}`;
+const FAKE_OLLAMA = `http://127.0.0.1:${FAKE_OLLAMA_PORT}`;
 
 function testDatabaseUrl() {
   const url = process.env.TEST_DATABASE_URL;
@@ -23,24 +27,61 @@ async function control(path: string, body: object = {}) {
   return response.json();
 }
 
+function fakeGmailClient() {
+  const auth = new OAuth2Client();
+  auth.setCredentials({ access_token: 'fake-gmail-token', expiry_date: Date.now() + 3_600_000 });
+  return createGmailClient(auth, { rootUrl: `${FAKE_GMAIL}/` });
+}
+
 /** Runs one sync against the fake Gmail, as the worker would. */
 export async function syncNow() {
   const { db, close } = createDb(testDatabaseUrl());
-  const auth = new OAuth2Client();
-  auth.setCredentials({ access_token: 'fake-gmail-token', expiry_date: Date.now() + 3_600_000 });
   try {
-    await syncOnce(db, createGmailClient(auth, { rootUrl: `${FAKE_GMAIL}/` }));
+    await syncOnce(db, fakeGmailClient());
   } finally {
     await close();
   }
 }
 
+/** Sorts waiting mail with the fake Ollama, as the worker would. */
+export async function classifyNow() {
+  const { db, close } = createDb(testDatabaseUrl());
+  try {
+    const gmail = fakeGmailClient();
+    await createClassifier(db, {
+      gmail: lazyGmail(async () => gmail),
+      model: createModelClient({ url: FAKE_OLLAMA }),
+    }).drain();
+  } finally {
+    await close();
+  }
+}
+
+async function ollamaControl(path: string, body: object = {}) {
+  const response = await fetch(`${FAKE_OLLAMA}/control/${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Fake Ollama ${path} failed: ${await response.text()}`);
+}
+
+/** Makes the fake Ollama go offline, answer badly, or work again. */
+export const setOllamaMode = (mode: 'ok' | 'offline' | 'bad-reply') =>
+  ollamaControl('mode', { mode });
+
+/** Makes the fake Ollama answer this way for subjects containing `subject`. */
+export const answerFor = (subject: string, category: string, confidence: number) =>
+  ollamaControl('answer', { subject, category, confidence });
+
 /** Starts a test with the fake Gmail's sample mail, synced, and nothing else. */
 export async function resetMail() {
   await control('reset');
+  await ollamaControl('reset');
   const sql = postgres(testDatabaseUrl(), { onnotice: () => {} });
   try {
-    await sql`truncate messages, sync_state, vip_senders, sender_rules`;
+    await sql`truncate messages, sync_state, vip_senders, sender_rules, learned_examples`;
+    await sql`delete from settings where key <> 'password_hash'`;
   } finally {
     await sql.end();
   }

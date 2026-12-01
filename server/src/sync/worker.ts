@@ -1,7 +1,6 @@
 import { UserError } from '../cli.js';
 import type { Db } from '../db/client.js';
-import type { GmailClient } from '../gmail/api.js';
-import { RECONNECT_CODES } from '../gmail/connection.js';
+import { RECONNECT_CODES, type LazyGmail } from '../gmail/connection.js';
 import { syncOnce, type SyncOptions, type SyncResult } from './sync.js';
 import { updateSyncState } from './store.js';
 
@@ -11,30 +10,28 @@ export interface Worker {
 }
 
 /**
- * Keeps a Gmail connection and syncs on each tick. Problems are recorded in sync_state for the
+ * Syncs on each tick, using a Gmail connection it shares with the classifier. Problems are recorded in sync_state for the
  * app to show; their messages never contain email text.
  */
 export function createWorker(
   db: Db,
-  connect: () => Promise<GmailClient>,
+  gmail: LazyGmail,
   options: SyncOptions & { log?: (text: string) => void } = {},
 ): Worker {
   const now = options.now ?? (() => new Date());
   const log = options.log ?? (() => {});
-  let gmail: GmailClient | undefined;
 
   return {
     async tick() {
       try {
-        gmail ??= await connect();
-        const result = await syncOnce(db, gmail, options);
+        const result = await syncOnce(db, await gmail.get(), options);
         await updateSyncState(db, { problemCode: null, problemMessage: null, problemAt: null });
         if (result.fetched > 0) log(`Synced: ${result.kind}, ${result.fetched} message(s) checked`);
         return result;
       } catch (error) {
         const known = error instanceof UserError;
         const code = known ? (error.code ?? 'PROBLEM') : 'UNEXPECTED';
-        if (RECONNECT_CODES.has(code)) gmail = undefined;
+        if (RECONNECT_CODES.has(code)) gmail.reset();
         await updateSyncState(db, {
           problemCode: code,
           problemMessage: known

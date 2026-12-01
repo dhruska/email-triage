@@ -4,9 +4,10 @@ import { config as loadEnv } from 'dotenv';
 loadEnv({ quiet: true });
 
 // Separate ports and the test database keep browser tests away from a running dev server and its
-// data. Gmail is the fake one, full of made-up mail; tests never contact Google.
+// data. Gmail and Ollama are fakes, with made-up mail; tests never contact Google or a real model.
 export const API_PORT = '4940';
 export const FAKE_GMAIL_PORT = '4941';
+export const FAKE_OLLAMA_PORT = '4942';
 const WEB_PORT = '5373';
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 if (!testDatabaseUrl) throw new Error('TEST_DATABASE_URL is required');
@@ -41,6 +42,11 @@ export default defineConfig({
       command: 'npm run fake-gmail -w server',
       url: `http://127.0.0.1:${FAKE_GMAIL_PORT}/health`,
       env: { FAKE_GMAIL_PORT },
+    },
+    {
+      command: 'npm run fake-ollama -w server',
+      url: `http://127.0.0.1:${FAKE_OLLAMA_PORT}/health`,
+      env: { FAKE_OLLAMA_PORT },
     },
     {
       command: 'npm run start:test -w server',

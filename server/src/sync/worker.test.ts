@@ -3,6 +3,7 @@ import { UserError } from '../cli.js';
 import { createDb } from '../db/client.js';
 import { getTestDatabaseUrl } from '../env.js';
 import { FakeMailbox } from '../fake-gmail/mailbox.js';
+import { lazyGmail } from '../gmail/connection.js';
 import { seedMailbox } from '../fake-gmail/seed.js';
 import { testGmailClient, useFakeMailbox } from '../test/google.js';
 import { resetDb } from '../test/reset-db.js';
@@ -26,12 +27,12 @@ describe('the worker', () => {
     let connects = 0;
     const worker = createWorker(
       db,
-      async () => {
+      lazyGmail(async () => {
         connects += 1;
         if (!signedIn)
           throw new UserError('Email Triage isn’t signed in to Gmail.', 'NOT_SIGNED_IN');
         return testGmailClient();
-      },
+      }),
       { now: () => NOW },
     );
 
@@ -53,9 +54,12 @@ describe('the worker', () => {
   });
 
   it('never records an unexpected error’s own message, which could contain anything', async () => {
-    const worker = createWorker(db, async () => {
-      throw new Error('Subject: something private');
-    });
+    const worker = createWorker(
+      db,
+      lazyGmail(async () => {
+        throw new Error('Subject: something private');
+      }),
+    );
     await worker.tick();
     const state = await getSyncState(db);
     expect(state.problemCode).toBe('UNEXPECTED');

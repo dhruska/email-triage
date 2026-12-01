@@ -1,47 +1,98 @@
+import { createClassifier } from './classify/classifier.js';
 import { createDb } from './db/client.js';
-import { getDatabaseUrl, getFakeGmailUrl } from './env.js';
-import { connectGmail } from './gmail/connection.js';
+import { getDatabaseUrl, getFakeGmailUrl, getOllamaUrl } from './env.js';
+import { connectGmail, lazyGmail } from './gmail/connection.js';
 import { createKeychain } from './gmail/keychain.js';
 import { createRateLimiter, WORKER_UNITS_PER_MINUTE } from './gmail/rate-limiter.js';
+import { createModelClient } from './model/ollama.js';
 import { resortStoredMessages } from './sync/store.js';
 import { createWorker } from './sync/worker.js';
 
 /*
- * The worker: a separate process that syncs Gmail every minute, so a slow sync never holds up
- * the app. It logs counts and problems only, never email text.
+ * The worker: a separate process that syncs Gmail every minute and sorts new mail with the local
+ * model, so neither a slow sync nor a slow model holds up the app. Sync and sorting run side by
+ * side and share one Gmail connection and rate limiter. It logs counts and problems only, never
+ * email text.
  */
 
 const MINUTE_MS = 60_000;
+/** How often the model is checked again with nothing to sort, so Settings stays current. */
+const MODEL_CHECK_MS = 10 * MINUTE_MS;
 const log = (text: string) => console.log(`${new Date().toISOString()} ${text}`);
 
 const { db, close } = createDb(getDatabaseUrl());
 const limiter = createRateLimiter(WORKER_UNITS_PER_MINUTE);
 const fakeGmailUrl = getFakeGmailUrl();
-const worker = createWorker(
-  db,
-  () => connectGmail({ keychain: createKeychain(), limiter, fakeGmailUrl, warn: log }),
-  { log },
+const ollamaUrl = getOllamaUrl();
+const gmail = lazyGmail(() =>
+  connectGmail({ keychain: createKeychain(), limiter, fakeGmailUrl, warn: log }),
 );
+const worker = createWorker(db, gmail, { log });
+const classifier = createClassifier(db, {
+  gmail,
+  model: createModelClient({ url: ollamaUrl }),
+  log,
+});
 
 let stopping = false;
-let wake: (() => void) | undefined;
+const sleepers = new Set<() => void>();
+/** Waits for `ms`, or less if woken early by new mail or by stopping. */
+function sleep(ms: number) {
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      sleepers.delete(done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    sleepers.add(done);
+  });
+}
+const wakeAll = () => [...sleepers].forEach((wake) => wake());
+let wakeClassifier: (() => void) | undefined;
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     stopping = true;
-    wake?.();
+    wakeAll();
   });
 }
 
 log(fakeGmailUrl ? `Worker started, using the fake Gmail at ${fakeGmailUrl}` : 'Worker started');
+log(`Sorting with Ollama at ${ollamaUrl}`);
 // The rules may have changed with an update, so stored mail is sorted again at startup.
 const resorted = await resortStoredMessages(db);
 if (resorted > 0) log(`Sorted ${resorted} stored message(s) again with the current rules`);
-while (!stopping) {
-  await worker.tick();
-  await new Promise<void>((resolve) => {
-    wake = resolve;
-    setTimeout(resolve, MINUTE_MS);
-  });
+
+async function syncLoop() {
+  while (!stopping) {
+    const result = await worker.tick();
+    if (result && result.fetched > 0) wakeClassifier?.();
+    await sleep(MINUTE_MS);
+  }
 }
+
+async function classifyLoop() {
+  let lastCheck = 0;
+  while (!stopping) {
+    try {
+      const { sorted } = await classifier.drain(() => stopping);
+      if (sorted === 0 && Date.now() - lastCheck > MODEL_CHECK_MS) {
+        await classifier.checkModel();
+        lastCheck = Date.now();
+      }
+    } catch (error) {
+      log(`Sorting stopped unexpectedly (${error instanceof Error ? error.name : 'error'})`);
+    }
+    // Sleeps until the next sync brings mail, or a minute, whichever comes first.
+    await new Promise<void>((resolve) => {
+      wakeClassifier = resolve;
+      void sleep(MINUTE_MS).then(resolve);
+    });
+    wakeClassifier = undefined;
+  }
+}
+
+await Promise.all([syncLoop(), classifyLoop()]);
 await close();
 log('Worker stopped');

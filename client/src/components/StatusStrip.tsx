@@ -1,7 +1,7 @@
 import { api } from '@/api';
 import { timeAgo } from '@/lib/time';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw, Sparkles } from 'lucide-react';
 
 /** What the problem codes mean for someone looking at the app on their phone. */
 function problemHelp(code: string): string | null {
@@ -13,34 +13,48 @@ function problemHelp(code: string): string | null {
     case 'CLIENT_FILE':
     case 'GMAIL_API_DISABLED':
       return 'See docs/google-cloud-setup.md on the Mac running Email Triage.';
+    case 'MODEL_OFFLINE':
+    case 'MODEL_TIMEOUT':
+    case 'MODEL_ERROR':
+      return 'New mail keeps its rule category, or waits in Unsorted, until the model is back.';
+    case 'MODEL_CLOUD':
+    case 'MODEL_UNSUITABLE':
+      return 'Choose another model in Settings.';
     default:
       return null;
   }
 }
 
-/** First-sync progress, when sync last ran, and any problem with Gmail. */
+/** First-sync progress, sorting progress, when sync last ran, and problems with Gmail or the model. */
 export function StatusStrip() {
   const status = useQuery({
     queryKey: ['sync'],
     queryFn: api.syncStatus,
-    // Checks often during the first sync, so progress moves; otherwise every 15 seconds.
-    refetchInterval: (query) => (query.state.data?.firstSyncDone === false ? 3000 : 15_000),
+    // Checks often while there's progress to show; otherwise every 15 seconds.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      return data && (!data.firstSyncDone || data.model.waiting > 0) ? 3000 : 15_000;
+    },
   });
   const data = status.data;
   if (!data) return null;
 
-  if (data.problem) {
-    const help = problemHelp(data.problem.code);
+  const problems = [data.problem, data.model.problem].filter((p) => p !== null);
+  if (problems.length > 0) {
     return (
-      <div
-        role="alert"
-        className="flex gap-2 border-b bg-warning-soft px-4 py-2 text-sm text-warning"
-      >
-        <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-        <p>
-          {data.problem.message}
-          {help && <span className="block">{help}</span>}
-        </p>
+      <div role="alert" className="border-b bg-warning-soft px-4 py-2 text-sm text-warning">
+        {problems.map((problem) => {
+          const help = problemHelp(problem.code);
+          return (
+            <p key={problem.code} className="flex gap-2">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              <span>
+                {problem.message}
+                {help && <span className="block">{help}</span>}
+              </span>
+            </p>
+          );
+        })}
       </div>
     );
   }
@@ -66,7 +80,18 @@ export function StatusStrip() {
     );
   }
 
-  return data.lastSyncedAt ? (
-    <p className="px-4 pt-2 text-xs text-muted-foreground">Synced {timeAgo(data.lastSyncedAt)}</p>
-  ) : null;
+  const waiting = data.model.waiting;
+  if (!data.lastSyncedAt && waiting === 0) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-x-1.5 px-4 pt-2 text-xs text-muted-foreground">
+      {data.lastSyncedAt && <span>Synced {timeAgo(data.lastSyncedAt)}</span>}
+      {data.lastSyncedAt && waiting > 0 && <span aria-hidden="true">·</span>}
+      {waiting > 0 && (
+        <span role="status" className="inline-flex items-center gap-1">
+          <Sparkles className="size-3.5" />
+          Sorting with the local model: {waiting} left
+        </span>
+      )}
+    </p>
+  );
 }

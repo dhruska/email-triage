@@ -1,5 +1,18 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+} from 'drizzle-orm/pg-core';
 
 /** App-wide settings, such as the password hash. Personal settings live here, never in code. */
 export const settings = pgTable('settings', {
@@ -53,12 +66,34 @@ export const messages = pgTable(
     category: text(),
     /** The rule that sorted it, such as list-unsubscribe; null when set by hand or Unsorted. */
     categoryRule: text('category_rule'),
-    /** 'rule', or 'user' when chosen by hand. Rules never change a category set by hand. */
+    /** 'rule', 'model', or 'user' when chosen by hand. Nothing changes a category set by hand. */
     categorySetBy: text('category_set_by'),
     syncedAt: timestamp('synced_at', tz).notNull().defaultNow(),
+    /** When it was last seen leaving the inbox; retention counts from here. */
+    leftInboxAt: timestamp('left_inbox_at', tz),
+
+    /** Whether the local model should read it: pending, done, skipped or failed. */
+    classifyStatus: text('classify_status').notNull().default('skipped'),
+    classifyAttempts: integer('classify_attempts').notNull().default(0),
+    classifiedAt: timestamp('classified_at', tz),
+    /** The model that read it, such as qwen3.6:35b. */
+    classifiedWith: text('classified_with'),
+    /** The model's category, kept even when it wasn't sure enough to use it. */
+    modelCategory: text('model_category'),
+    /** How sure the model was of modelCategory, from 0 to 1. */
+    confidence: doublePrecision(),
+    /** The model's one-line summary. Cleared after the retention period. */
+    summary: text(),
+    priority: boolean().notNull().default(false),
+    deadline: date({ mode: 'string' }),
+    amountValue: numeric('amount_value', { precision: 14, scale: 2 }),
+    amountCurrency: text('amount_currency'),
+    /** Details pulled out by the model, such as a recruiter's company and role. */
+    extracted: jsonb(),
   },
   (table) => [
     index('messages_inbox_idx').on(table.inInbox, table.receivedAt),
+    index('messages_classify_idx').on(table.classifyStatus, table.receivedAt),
     index('messages_from_idx').on(table.fromAddress),
     index('messages_category_idx').on(table.category),
   ],
@@ -99,6 +134,33 @@ export const syncState = pgTable(
     problemCode: text('problem_code'),
     problemMessage: text('problem_message'),
     problemAt: timestamp('problem_at', tz),
+    /** The last problem with the local model, kept apart so a good Gmail sync doesn't clear it. */
+    modelProblemCode: text('model_problem_code'),
+    modelProblemMessage: text('model_problem_message'),
+    modelProblemAt: timestamp('model_problem_at', tz),
+    /** The model the worker last checked and is sorting with, for Settings. */
+    modelReady: text('model_ready'),
+    modelCheckedAt: timestamp('model_checked_at', tz),
   },
   (table) => [check('sync_state_one_row', sql`${table.id} = 1`)],
+);
+
+/**
+ * Emails the user sorted by hand and saved as examples for the model. Only the sender, subject,
+ * Gmail's snippet and the category: never the body. Kept until removed in Settings.
+ */
+export const learnedExamples = pgTable(
+  'learned_examples',
+  {
+    id: serial().primaryKey(),
+    /** The Gmail message it came from, so the same email isn't saved twice. */
+    messageId: text('message_id').notNull().unique(),
+    fromName: text('from_name').notNull().default(''),
+    fromAddress: text('from_address').notNull(),
+    subject: text().notNull().default(''),
+    snippet: text().notNull().default(''),
+    category: text().notNull(),
+    createdAt: timestamp('created_at', tz).notNull().defaultNow(),
+  },
+  (table) => [index('learned_examples_created_idx').on(table.createdAt)],
 );

@@ -34,6 +34,11 @@ const listColumns = {
   categoryRule: messages.categoryRule,
   categorySetBy: messages.categorySetBy,
   hasUnsubscribe: messages.listUnsubscribe,
+  summary: messages.summary,
+  modelCategory: messages.modelCategory,
+  confidence: messages.confidence,
+  priority: messages.priority,
+  deadline: messages.deadline,
 };
 
 export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyGmail) {

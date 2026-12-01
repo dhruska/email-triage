@@ -3,7 +3,7 @@ import { HistoryExpiredError, type GmailClient } from '../gmail/api.js';
 import {
   forgetMessages,
   getSyncState,
-  loadRuleSettings,
+  loadSortSettings,
   markOutOfInbox,
   saveMessage,
   storedIds,
@@ -68,11 +68,13 @@ async function fullSync(db: Db, gmail: GmailClient, options: Required<SyncOption
     backfillFinishedAt: null,
   });
 
-  const rules = await loadRuleSettings(db);
+  const sort = await loadSortSettings(db);
+  // The first run decides which of the existing inbox goes to the model; see initialClassifyStatus.
+  const firstRun = (await getSyncState(db)).historyId === null;
   let done = 0;
   await eachLimited(toFetch, options.concurrency, async (id) => {
     const headers = await gmail.messageHeaders(id);
-    if (headers) await saveMessage(db, headers, now(), rules);
+    if (headers) await saveMessage(db, headers, now(), sort, { firstRun });
     done += 1;
     if (done % options.progressEvery === 0) await updateSyncState(db, { backfillDone: done });
   });
@@ -96,7 +98,7 @@ async function changesSync(
 ) {
   const changes = await gmail.changesSince(historyId);
   const known = await storedIds(db, changes.ids);
-  const rules = await loadRuleSettings(db);
+  const sort = await loadSortSettings(db);
 
   const gone: string[] = [];
   await eachLimited(changes.ids, options.concurrency, async (id) => {
@@ -107,7 +109,7 @@ async function changesSync(
     }
     // Mail outside the inbox, such as sent mail, matters only if it was in the inbox before.
     if (headers.labelIds.includes('INBOX') || known.has(id)) {
-      await saveMessage(db, headers, options.now(), rules);
+      await saveMessage(db, headers, options.now(), sort);
     }
   });
   await forgetMessages(db, gone);

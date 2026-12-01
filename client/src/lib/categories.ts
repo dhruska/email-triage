@@ -57,6 +57,8 @@ export function sortedBecause(rule: string | null, setBy: string | null): string
       return 'Gmail put it in Updates';
     case 'gmail-spam':
       return 'Gmail marked it as spam';
+    case 'model':
+      return 'Sorted by the local model';
     default:
       return 'No rule matched yet';
   }

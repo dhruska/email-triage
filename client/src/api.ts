@@ -12,8 +12,15 @@ export interface MessageSummary {
   unread: boolean;
   category: Category | null;
   categoryRule: string | null;
-  categorySetBy: 'rule' | 'user' | null;
+  categorySetBy: 'rule' | 'model' | 'user' | null;
   hasUnsubscribe: boolean;
+  /** The local model's one-line summary, when it has read the email. */
+  summary: string | null;
+  /** The model's category and how sure it was, kept even when it wasn't sure enough to use. */
+  modelCategory: Category | null;
+  confidence: number | null;
+  priority: boolean;
+  deadline: string | null;
 }
 
 export interface Inbox {
@@ -41,6 +48,13 @@ export interface SyncStatus {
   firstSyncDone: boolean;
   backfill: { total: number; done: number; startedAt: string | null; finishedAt: string | null };
   problem: { code: string; message: string; at: string } | null;
+  model: {
+    /** Inbox mail waiting for the local model. */
+    waiting: number;
+    ready: string | null;
+    checkedAt: string | null;
+    problem: { code: string; message: string; at: string } | null;
+  };
 }
 
 export class ApiError extends Error {

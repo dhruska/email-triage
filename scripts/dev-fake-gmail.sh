@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Runs Email Triage against a fake Gmail full of made-up Acme mail, on its own database, so you
 # can try everything without a Google account and real mail never mixes in. Run it from the repo.
-# Ports: the fake Gmail on 4841, the API on 4840, the app on 5273.
+# Ports: the fake Gmail on 4841, the fake Ollama on 4842, the API on 4840, the app on 5273.
 set -e
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,6 +11,8 @@ export DATABASE_URL="${FAKE_DATABASE_URL:-postgres://localhost:5432/email_triage
 export API_PORT="${FAKE_API_PORT:-4840}"
 export FAKE_GMAIL_PORT="${FAKE_GMAIL_PORT:-4841}"
 export FAKE_GMAIL_URL="http://127.0.0.1:$FAKE_GMAIL_PORT/"
+export FAKE_OLLAMA_PORT="${FAKE_OLLAMA_PORT:-4842}"
+export OLLAMA_URL="http://127.0.0.1:$FAKE_OLLAMA_PORT"
 WEB_PORT="${FAKE_WEB_PORT:-5273}"
 
 # Creates the database the first time, and keeps its tables up to date.
@@ -28,8 +30,9 @@ npm run db:migrate --silent
 
 echo "Open http://localhost:$WEB_PORT"
 echo "Deliver a new made-up email: curl -X POST http://127.0.0.1:$FAKE_GMAIL_PORT/control/deliver"
-exec npx concurrently -k -n gmail,api,worker,web -c magenta,blue,yellow,green \
+exec npx concurrently -k -n gmail,ollama,api,worker,web -c magenta,cyan,blue,yellow,green \
   "npm run fake-gmail -w server" \
+  "npm run fake-ollama -w server" \
   "npm run dev -w server" \
   "npm run worker -w server" \
   "npm run dev -w client -- --port $WEB_PORT --strictPort"

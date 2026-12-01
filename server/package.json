@@ -18,6 +18,7 @@
     "db:migrate:test": "tsx src/db/migrate.ts --test",
     "worker": "tsx watch src/worker.ts",
     "fake-gmail": "tsx src/fake-gmail/server.ts",
+    "fake-ollama": "tsx src/fake-ollama/server.ts",
     "backup": "tsx src/backup-cli.ts backup",
     "backup:check": "tsx src/backup-cli.ts check"
   },
