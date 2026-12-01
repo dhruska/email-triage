@@ -5,10 +5,19 @@ import {
   JSON_SCHEMA,
   parseClassification,
   type Classification,
+  parseRecruiterReply,
+  RECRUITER_SCHEMA,
+  type RecruiterDetails,
 } from './classification.js';
 import type { EmailForModel } from './email-text.js';
 import { isCloudName, isModelName, withTag } from './names.js';
-import { buildPrompt, pickExamples, type LearnedExample } from './prompt.js';
+import {
+  buildPrompt,
+  buildRecruiterPrompt,
+  pickExamples,
+  type ChatMessage,
+  type LearnedExample,
+} from './prompt.js';
 
 /*
  * The only code that talks to the local model. Email text goes to Ollama on this Mac and nowhere
@@ -58,6 +67,8 @@ export interface ModelClient {
     email: EmailForModel,
     examples?: LearnedExample[],
   ): Promise<ClassifyResult>;
+  /** Only the job details of an email the user marked as recruiter outreach. */
+  extractRecruiter(model: ModelInfo, email: EmailForModel): Promise<RecruiterDetails>;
 }
 
 export interface ModelClientOptions {
@@ -114,6 +125,20 @@ export function createModelClient(options: ModelClientOptions): ModelClient {
   };
   const ollama = new Ollama({ host: origin, fetch: guardedFetch });
 
+  /** One chat request, its reply held to `format`. */
+  const chat = (model: ModelInfo, messages: ChatMessage[], format: object) =>
+    ollama.chat({
+      model: model.name,
+      messages,
+      format,
+      stream: false,
+      // Thinking makes each email several times slower and isn't needed to sort mail.
+      ...(model.thinking ? { think: false } : {}),
+      // Kept loaded between emails, so a backlog doesn't reload the model every time.
+      keep_alive: '30m',
+      options: { temperature: 0, num_ctx: 8192 },
+    });
+
   return {
     async check(model) {
       if (!isModelName(model)) {
@@ -169,22 +194,25 @@ export function createModelClient(options: ModelClientOptions): ModelClient {
 
     async classify(model, email, examples = []) {
       try {
-        const response = await ollama.chat({
-          model: model.name,
-          messages: buildPrompt(email, pickExamples(examples, email.fromAddress)),
-          format: JSON_SCHEMA,
-          stream: false,
-          // Thinking makes each email several times slower and isn't needed to sort mail.
-          ...(model.thinking ? { think: false } : {}),
-          // Kept loaded between emails, so a backlog doesn't reload the model every time.
-          keep_alive: '30m',
-          options: { temperature: 0, num_ctx: 8192 },
-        });
+        const response = await chat(
+          model,
+          buildPrompt(email, pickExamples(examples, email.fromAddress)),
+          JSON_SCHEMA,
+        );
         const classification = parseClassification(response.message.content);
         return {
           ...classification,
           durationMs: Math.round((response.total_duration ?? 0) / 1e6),
         };
+      } catch (error) {
+        throw modelError(error, origin, model.name);
+      }
+    },
+
+    async extractRecruiter(model, email) {
+      try {
+        const response = await chat(model, buildRecruiterPrompt(email), RECRUITER_SCHEMA);
+        return parseRecruiterReply(response.message.content);
       } catch (error) {
         throw modelError(error, origin, model.name);
       }

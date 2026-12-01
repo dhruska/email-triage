@@ -8,9 +8,13 @@ import { getAppSettings } from '../settings.js';
 import { loadSortSettings, updateSyncState } from '../sync/store.js';
 import {
   loadExamples,
+  nextRecruiterDetails,
   nextToClassify,
+  queueRecruiterDetails,
   recordClassifyFailure,
+  recruiterDetailsFailed,
   saveClassification,
+  saveRecruiterDetails,
   skipClassifying,
 } from './store.js';
 
@@ -34,6 +38,8 @@ export interface ClassifierOptions {
 
 export interface DrainResult {
   sorted: number;
+  /** Recruiter emails whose job details were read. */
+  detailed?: number;
   /** Why it stopped early, such as MODEL_OFFLINE, or undefined when the queue emptied. */
   stoppedBy?: string;
 }
@@ -91,7 +97,10 @@ export function createClassifier(db: Db, options: ClassifierOptions) {
 
     /** Sorts waiting mail until none is left, a problem stops it, or `shouldStop` says so. */
     async drain(shouldStop: () => boolean = () => false): Promise<DrainResult> {
-      if ((await nextToClassify(db)) === null) return { sorted: 0 };
+      await queueRecruiterDetails(db);
+      if ((await nextToClassify(db)) === null && (await nextRecruiterDetails(db)) === null) {
+        return { sorted: 0 };
+      }
       const model = await ensureModel();
       if (!model) return { sorted: 0, stoppedBy: 'MODEL' };
 
@@ -150,7 +159,48 @@ export function createClassifier(db: Db, options: ClassifierOptions) {
         const seconds = (Date.now() - started) / 1000;
         log(`Sorted ${sorted} email(s) with the local model in ${seconds.toFixed(0)}s`);
       }
-      return { sorted };
+
+      // Then job details for mail sorted as Recruiter by hand or by a sender rule.
+      await queueRecruiterDetails(db);
+      let detailed = 0;
+      while (!shouldStop()) {
+        const id = await nextRecruiterDetails(db);
+        if (id === null) break;
+        let content;
+        try {
+          content = await (await options.gmail.get()).messageContent(id);
+        } catch (error) {
+          if (error instanceof UserError && error.code && RECONNECT_CODES.has(error.code)) {
+            options.gmail.reset();
+          }
+          const code = error instanceof UserError ? (error.code ?? 'GMAIL') : 'GMAIL';
+          log(`Paused reading job details: couldn’t fetch from Gmail (${code})`);
+          return { sorted, detailed, stoppedBy: code };
+        }
+        if (!content) {
+          await recruiterDetailsFailed(db, id);
+          continue;
+        }
+        try {
+          await saveRecruiterDetails(
+            db,
+            id,
+            await options.model.extractRecruiter(model, emailForModel(content)),
+          );
+          detailed += 1;
+        } catch (error) {
+          if (error instanceof ModelError && !PER_EMAIL_PROBLEMS.has(error.code)) {
+            await recordProblem(error);
+            return { sorted, detailed, stoppedBy: error.code };
+          }
+          await recruiterDetailsFailed(db, id);
+          log(
+            `Couldn’t read the job details of one email (${error instanceof ModelError ? error.code : 'UNEXPECTED'})`,
+          );
+        }
+      }
+      if (detailed > 0) log(`Read the job details of ${detailed} recruiter email(s)`);
+      return { sorted, detailed };
     },
   };
 }

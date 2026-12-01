@@ -49,6 +49,31 @@ export interface Classification {
 
 const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] });
 
+/** Recruiter details: each field null when the email doesn't say. */
+export const RECRUITER_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['company', 'role', 'level', 'pay', 'location', 'remote'],
+  properties: {
+    company: nullable({ type: 'string' }),
+    role: nullable({ type: 'string' }),
+    level: nullable({ type: 'string' }),
+    pay: nullable({
+      type: 'object',
+      additionalProperties: false,
+      required: ['min', 'max', 'currency', 'period'],
+      properties: {
+        min: nullable({ type: 'number' }),
+        max: nullable({ type: 'number' }),
+        currency: { type: 'string', pattern: '^[A-Z]{3}$' },
+        period: { type: 'string', enum: ['year', 'month', 'hour'] },
+      },
+    }),
+    location: nullable({ type: 'string' }),
+    remote: nullable({ type: 'boolean' }),
+  },
+} as const;
+
 /** The JSON schema Ollama constrains the model's reply to. */
 export const JSON_SCHEMA = {
   type: 'object',
@@ -76,29 +101,7 @@ export const JSON_SCHEMA = {
         }),
       },
     },
-    recruiter: nullable({
-      type: 'object',
-      additionalProperties: false,
-      required: ['company', 'role', 'level', 'pay', 'location', 'remote'],
-      properties: {
-        company: nullable({ type: 'string' }),
-        role: nullable({ type: 'string' }),
-        level: nullable({ type: 'string' }),
-        pay: nullable({
-          type: 'object',
-          additionalProperties: false,
-          required: ['min', 'max', 'currency', 'period'],
-          properties: {
-            min: nullable({ type: 'number' }),
-            max: nullable({ type: 'number' }),
-            currency: { type: 'string', pattern: '^[A-Z]{3}$' },
-            period: { type: 'string', enum: ['year', 'month', 'hour'] },
-          },
-        }),
-        location: nullable({ type: 'string' }),
-        remote: nullable({ type: 'boolean' }),
-      },
-    }),
+    recruiter: nullable(RECRUITER_SCHEMA),
   },
 } as const;
 
@@ -151,7 +154,8 @@ function readAmount(value: unknown): Amount | null {
   return { value: amount, currency: currency(value.currency) };
 }
 
-function readRecruiter(value: unknown): RecruiterDetails | null {
+/** Checks recruiter details, from the model or typed by hand; null when there are none. */
+export function readRecruiter(value: unknown): RecruiterDetails | null {
   if (value === null || value === undefined) return null;
   if (!isObject(value)) fail('recruiter details that aren’t an object');
   let pay: RecruiterPay | null = null;
@@ -214,4 +218,24 @@ export function parseClassification(reply: string): Classification {
     // Recruiter details only make sense for recruiter outreach.
     recruiter: category === 'recruiter' ? readRecruiter(data.recruiter) : null,
   };
+}
+
+/** Checks a reply to the details-only request (extractRecruiter) and returns the details. */
+export function parseRecruiterReply(reply: string): RecruiterDetails {
+  let data: unknown;
+  try {
+    data = JSON.parse(reply);
+  } catch {
+    fail('text that isn’t JSON');
+  }
+  return (
+    readRecruiter(data) ?? {
+      company: null,
+      role: null,
+      level: null,
+      pay: null,
+      location: null,
+      remote: null,
+    }
+  );
 }

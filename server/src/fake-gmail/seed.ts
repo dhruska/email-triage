@@ -80,7 +80,7 @@ const SAMPLES: Array<[number, Omit<FakeMessageInput, 'receivedAt'>]> = [
     {
       from: 'Riley Chen <riley@talent.example.com>',
       subject: 'Staff PM role at Acme (remote)',
-      text: 'Hi! I’m a recruiter at Acme. We have a Staff Product Manager opening, fully remote. Would you be open to a quick chat this week?',
+      text: 'Hi! I’m a recruiter at Acme. We have a Staff Product Manager opening, fully remote, paying $180k–$220k. Would you be open to a quick chat this week?',
     },
   ],
   [

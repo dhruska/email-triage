@@ -8,6 +8,7 @@ import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
 import { registerDigestRoutes, type DigestOptions } from './routes/digest.js';
 import { registerLearningRoutes } from './routes/learning.js';
 import { registerMessageRoutes } from './routes/messages.js';
+import { registerRecruiterRoutes } from './routes/recruiters.js';
 import { registerSettingsRoutes } from './routes/settings.js';
 import { registerSyncRoutes } from './routes/sync.js';
 import { registerUnsubscribeRoutes, type UnsubscribeRouteOptions } from './routes/unsubscribe.js';
@@ -119,6 +120,7 @@ export function buildApp(db: Db, options: AppOptions = {}) {
   registerLearningRoutes(app, db);
   registerSettingsRoutes(app, db);
   registerVipRoutes(app, db);
+  registerRecruiterRoutes(app, db);
   registerDigestRoutes(app, db, options.digest);
   registerUnsubscribeRoutes(app, db, options.gmail ?? notConnected, options.unsubscribe);
 

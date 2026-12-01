@@ -41,6 +41,31 @@ interface Guess {
   deadline?: string | null;
 }
 
+/** Job details from made-up recruiter mail, roughly what a real model would pull out. */
+export function guessRecruiter(subject: string, body: string) {
+  const text = `${subject}\n${body}`;
+  // "$180k–$220k" or "$180,000 - $220,000"
+  const range = /\$(\d[\d,]*)(k?)\s*[–-]\s*\$?(\d[\d,]*)(k?)/i.exec(text);
+  const amount = (digits: string, k: string) => Number(digits.replace(/,/g, '')) * (k ? 1000 : 1);
+  return {
+    company: 'Acme',
+    role:
+      /\b(?:Staff|Senior|Principal)?\s*(?:Product Manager|PM|Engineer)\b/.exec(text)?.[0].trim() ??
+      null,
+    level: /\b(Staff|Senior|Principal)\b/.exec(text)?.[1] ?? null,
+    pay: range
+      ? {
+          min: amount(range[1]!, range[2]!),
+          max: amount(range[3]!, range[4]!),
+          currency: 'USD',
+          period: 'year',
+        }
+      : null,
+    location: /\bin (Seattle|New York|Austin|London)\b/.exec(text)?.[1] ?? null,
+    remote: /\bremote\b/i.test(text) ? true : null,
+  };
+}
+
 /** Keyword sorting, roughly what a real model would decide for the made-up seed mail. */
 export function guessCategory(subject: string, body: string): Guess {
   const text = `${subject}\n${body}`;
@@ -177,30 +202,26 @@ export class FakeOllama {
       });
       const override = [...this.answers].find(([key]) => subject.includes(key))?.[1];
       const guess = override ?? guessCategory(subject, text);
+      // The details-only request (extractRecruiter) asks for a schema with no category.
+      const detailsOnly = !(
+        (request.format as { properties?: Record<string, unknown> } | undefined)?.properties ?? {}
+      ).category;
       const reply =
         this.mode === 'bad-reply'
           ? 'Sure! Here is the category: recruiter'
-          : JSON.stringify({
-              category: guess.category,
-              confidence: guess.confidence,
-              summary: subject ? `About: ${subject}` : 'An email with no subject.',
-              flags: {
-                priority: guess.priority ?? false,
-                deadline: guess.deadline ?? null,
-                amount: guess.amount ?? null,
-              },
-              recruiter:
-                guess.category === 'recruiter'
-                  ? {
-                      company: 'Acme',
-                      role: null,
-                      level: null,
-                      pay: null,
-                      location: null,
-                      remote: /\bremote\b/i.test(subject) ? true : null,
-                    }
-                  : null,
-            });
+          : detailsOnly
+            ? JSON.stringify(guessRecruiter(subject, text))
+            : JSON.stringify({
+                category: guess.category,
+                confidence: guess.confidence,
+                summary: subject ? `About: ${subject}` : 'An email with no subject.',
+                flags: {
+                  priority: guess.priority ?? false,
+                  deadline: guess.deadline ?? null,
+                  amount: guess.amount ?? null,
+                },
+                recruiter: guess.category === 'recruiter' ? guessRecruiter(subject, text) : null,
+              });
       return {
         status: 200,
         body: {

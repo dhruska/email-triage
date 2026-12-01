@@ -34,6 +34,11 @@ describe('settings', () => {
       alertBills: true,
       alertPriority: true,
       billDueDays: 3,
+      alertRecruiter: true,
+      recruiterMinPay: null,
+      recruiterCurrency: 'USD',
+      recruiterLocations: [],
+      recruiterRemoteOk: false,
       modelStatus: { ready: 'qwen3.6:35b', checkedAt: '2026-12-01T12:00:00.000Z', problem: null },
     });
   });
@@ -69,6 +74,22 @@ describe('settings', () => {
       alertBills: false,
       billDueDays: 5,
     });
+  });
+
+  it('saves the recruiter criteria, tidying the places', async () => {
+    const response = await save({
+      recruiterMinPay: 180000,
+      recruiterCurrency: ' eur ',
+      recruiterLocations: [' Seattle ', '', 'Seattle', 'Pacific time'],
+      recruiterRemoteOk: true,
+    });
+    expect(response.json()).toMatchObject({
+      recruiterMinPay: 180000,
+      recruiterCurrency: 'EUR',
+      recruiterLocations: ['Seattle', 'Pacific time'],
+      recruiterRemoteOk: true,
+    });
+    expect((await save({ recruiterMinPay: null })).json().recruiterMinPay).toBeNull();
   });
 
   it('refuses an evening digest earlier than the morning one', async () => {

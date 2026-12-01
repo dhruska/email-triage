@@ -25,6 +25,14 @@ export interface AppSettings {
   alertPriority: boolean;
   /** How many days ahead a bill's due date raises an alert. */
   billDueDays: number;
+  alertRecruiter: boolean;
+  /** Recruiter criteria: minimum pay per year in `recruiterCurrency`, or null when not set. */
+  recruiterMinPay: number | null;
+  recruiterCurrency: string;
+  /** Places that suit; a job matches if its location mentions one. */
+  recruiterLocations: string[];
+  /** A remote role suits wherever it's based. */
+  recruiterRemoteOk: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -38,6 +46,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   alertBills: true,
   alertPriority: true,
   billDueDays: 3,
+  alertRecruiter: true,
+  recruiterMinPay: null,
+  recruiterCurrency: 'USD',
+  recruiterLocations: [],
+  recruiterRemoteOk: false,
 };
 
 const KEYS: Record<keyof AppSettings, string> = {
@@ -51,7 +64,15 @@ const KEYS: Record<keyof AppSettings, string> = {
   alertBills: 'alert_bills',
   alertPriority: 'alert_priority',
   billDueDays: 'bill_due_days',
+  alertRecruiter: 'alert_recruiter',
+  recruiterMinPay: 'recruiter_min_pay',
+  recruiterCurrency: 'recruiter_currency',
+  recruiterLocations: 'recruiter_locations',
+  recruiterRemoteOk: 'recruiter_remote_ok',
 };
+
+export const MAX_LOCATIONS = 20;
+export const MAX_LOCATION_LENGTH = 60;
 
 export const SETTING_NAMES = Object.keys(KEYS) as Array<keyof AppSettings>;
 
@@ -82,7 +103,30 @@ export function settingProblem<K extends keyof AppSettings>(
     case 'alertSecurity':
     case 'alertBills':
     case 'alertPriority':
+    case 'alertRecruiter':
+    case 'recruiterRemoteOk':
       return typeof value === 'boolean' ? null : 'Choose on or off.';
+    case 'recruiterMinPay':
+      return value === null ||
+        (Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 100_000_000)
+        ? null
+        : 'Enter a minimum yearly pay as a whole number, or leave it empty.';
+    case 'recruiterCurrency':
+      return typeof value === 'string' && /^[A-Z]{3}$/.test(value)
+        ? null
+        : 'Enter a three-letter currency code, such as USD.';
+    case 'recruiterLocations':
+      return Array.isArray(value) &&
+        value.length <= MAX_LOCATIONS &&
+        value.every(
+          (place) =>
+            typeof place === 'string' &&
+            place.trim() !== '' &&
+            place.length <= MAX_LOCATION_LENGTH &&
+            !/[\r\n]/.test(place),
+        )
+        ? null
+        : `Enter up to ${MAX_LOCATIONS} places, each up to ${MAX_LOCATION_LENGTH} characters.`;
     case 'billDueDays':
       return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 14
         ? null
@@ -98,9 +142,23 @@ export function settingsProblem(values: AppSettings): string | null {
     : 'The morning digest has to come before the evening one.';
 }
 
+/** How a setting is stored as text: lists one item per line, an empty value as ''. */
+function stored(value: AppSettings[keyof AppSettings]): string {
+  if (Array.isArray(value)) return value.join('\n');
+  return value === null ? '' : String(value);
+}
+
 function parse<K extends keyof AppSettings>(key: K, raw: string | undefined): AppSettings[K] {
   const fallback = DEFAULT_SETTINGS[key];
   if (raw === undefined) return fallback;
+  if (key === 'recruiterMinPay') {
+    const value = (raw === '' ? null : Number(raw)) as AppSettings[K];
+    return settingProblem(key, value) === null ? value : fallback;
+  }
+  if (key === 'recruiterLocations') {
+    const value = (raw === '' ? [] : raw.split('\n')) as AppSettings[K];
+    return settingProblem(key, value) === null ? value : fallback;
+  }
   const value = (
     typeof fallback === 'number'
       ? Number(raw)
@@ -142,6 +200,6 @@ export async function setAppSetting<K extends keyof AppSettings>(
   if (problem) throw new Error(problem);
   await db
     .insert(settings)
-    .values({ key: KEYS[key], value: String(value) })
-    .onConflictDoUpdate({ target: settings.key, set: { value: String(value) } });
+    .values({ key: KEYS[key], value: stored(value) })
+    .onConflictDoUpdate({ target: settings.key, set: { value: stored(value) } });
 }

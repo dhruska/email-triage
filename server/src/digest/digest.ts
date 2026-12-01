@@ -3,6 +3,7 @@ import type { Category } from '../categories.js';
 import type { Db } from '../db/client.js';
 import { messages, unsubscribeSenders, vipSenders } from '../db/schema.js';
 import { summaryColumns, toSummary } from '../messages/summary.js';
+import { criteriaFrom, recruiterDetailsOf } from '../recruiters/criteria.js';
 import { getAppSettings } from '../settings.js';
 import { alertsFor, type AlertReason } from './alerts.js';
 import { currentEdition, localDate, localTimeZone, type Edition } from './editions.js';
@@ -42,7 +43,11 @@ export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone())
       .from(unsubscribeSenders)
       .where(inArray(unsubscribeSenders.status, ['unsubscribed', 'ignoring'])),
     db
-      .select({ ...summaryColumns, alertDismissedAt: messages.alertDismissedAt })
+      .select({
+        ...summaryColumns,
+        alertDismissedAt: messages.alertDismissedAt,
+        extracted: messages.extracted,
+      })
       .from(messages)
       .where(eq(messages.inInbox, true))
       .orderBy(desc(messages.receivedAt)),
@@ -55,11 +60,22 @@ export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone())
   );
   const today = localDate(now, timeZone);
   const lastDueDay = localDate(now, timeZone, settings.billDueDays);
-  const alertSettings = { ...settings, vipSenders: vips.map((vip) => vip.match) };
+  const alertSettings = {
+    ...settings,
+    vipSenders: vips.map((vip) => vip.match),
+    recruiterCriteria: criteriaFrom(settings),
+  };
 
-  const inbox = rows.map(({ alertDismissedAt, ...row }) => ({
+  const inbox = rows.map(({ alertDismissedAt, extracted, ...row }) => ({
     ...toSummary(row),
-    reasons: alertDismissedAt ? [] : alertsFor(row, alertSettings, today, lastDueDay),
+    reasons: alertDismissedAt
+      ? []
+      : alertsFor(
+          { ...row, recruiter: recruiterDetailsOf(extracted) },
+          alertSettings,
+          today,
+          lastDueDay,
+        ),
   }));
 
   const counts: Record<string, number> = {};

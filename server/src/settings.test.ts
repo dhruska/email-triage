@@ -29,6 +29,11 @@ describe('settings', () => {
       alertBills: true,
       alertPriority: true,
       billDueDays: 3,
+      alertRecruiter: true,
+      recruiterMinPay: null,
+      recruiterCurrency: 'USD',
+      recruiterLocations: [],
+      recruiterRemoteOk: false,
     });
   });
 
@@ -40,6 +45,10 @@ describe('settings', () => {
     await setAppSetting(db, 'digestEvening', '21:15');
     await setAppSetting(db, 'alertSecurity', false);
     await setAppSetting(db, 'billDueDays', 7);
+    await setAppSetting(db, 'recruiterMinPay', 180_000);
+    await setAppSetting(db, 'recruiterCurrency', 'EUR');
+    await setAppSetting(db, 'recruiterLocations', ['Seattle', 'Pacific time']);
+    await setAppSetting(db, 'recruiterRemoteOk', true);
     expect(await getAppSettings(db)).toEqual({
       ...DEFAULT_SETTINGS,
       model: 'qwen3:8b',
@@ -49,6 +58,16 @@ describe('settings', () => {
       digestEvening: '21:15',
       alertSecurity: false,
       billDueDays: 7,
+      recruiterMinPay: 180_000,
+      recruiterCurrency: 'EUR',
+      recruiterLocations: ['Seattle', 'Pacific time'],
+      recruiterRemoteOk: true,
+    });
+    await setAppSetting(db, 'recruiterMinPay', null);
+    await setAppSetting(db, 'recruiterLocations', []);
+    expect(await getAppSettings(db)).toMatchObject({
+      recruiterMinPay: null,
+      recruiterLocations: [],
     });
   });
 
@@ -60,6 +79,11 @@ describe('settings', () => {
     expect(settingProblem('digestMorning', '7am')).toMatch(/such as 07:00/);
     expect(settingProblem('digestEvening', '24:00')).toMatch(/such as 07:00/);
     expect(settingProblem('billDueDays', 15)).toMatch(/between 1 and 14/);
+    expect(settingProblem('recruiterMinPay', 150_000.5)).toMatch(/whole number/);
+    expect(settingProblem('recruiterMinPay', 0)).toMatch(/whole number/);
+    expect(settingProblem('recruiterCurrency', 'usd')).toMatch(/three-letter/);
+    expect(settingProblem('recruiterLocations', ['a\nb'])).toMatch(/up to 20 places/);
+    expect(settingProblem('recruiterLocations', ['x'.repeat(61)])).toMatch(/up to 20 places/);
     expect(settingProblem('alertVip', 'yes' as unknown as boolean)).toMatch(/on or off/);
     await expect(setAppSetting(db, 'retentionMonths', 0)).rejects.toThrow();
   });

@@ -1,3 +1,5 @@
+import type { RecruiterDetails } from '../model/classification.js';
+import { matchCriteria, type RecruiterCriteria } from '../recruiters/criteria.js';
 import { senderMatches } from '../rules/rules.js';
 import type { AppSettings } from '../settings.js';
 
@@ -7,7 +9,7 @@ import type { AppSettings } from '../settings.js';
  * the inbox or is dismissed; reading it doesn't clear it.
  */
 
-export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority';
+export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority' | 'recruiter-match';
 
 /** What an alert needs to know about an email; never its body. */
 export interface AlertInput {
@@ -17,12 +19,19 @@ export interface AlertInput {
   priority: boolean;
   /** YYYY-MM-DD, from the model. */
   deadline: string | null;
+  /** Job details, for Recruiter mail. */
+  recruiter?: RecruiterDetails | null;
 }
 
 export type AlertSettings = Pick<
   AppSettings,
   'alertVip' | 'alertSecurity' | 'alertBills' | 'alertPriority'
-> & { vipSenders: string[] };
+> & {
+  vipSenders: string[];
+  /** Off, or no criteria, means no recruiter-match alerts. */
+  alertRecruiter?: boolean;
+  recruiterCriteria?: RecruiterCriteria;
+};
 
 /**
  * A new sign-in or a password reset. Verification and two-factor codes don't alert: you asked for
@@ -66,5 +75,13 @@ export function alertsFor(
     reasons.push('bill-due');
   }
   if (settings.alertPriority && message.priority) reasons.push('priority');
+  if (
+    settings.alertRecruiter &&
+    settings.recruiterCriteria &&
+    message.category === 'recruiter' &&
+    matchCriteria(message.recruiter ?? null, settings.recruiterCriteria).matches
+  ) {
+    reasons.push('recruiter-match');
+  }
   return reasons;
 }

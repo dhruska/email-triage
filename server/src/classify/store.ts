@@ -2,7 +2,7 @@ import { and, count, desc, eq, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { learnedExamples, messages } from '../db/schema.js';
 import { isCategory } from '../categories.js';
-import type { Classification } from '../model/classification.js';
+import type { Classification, RecruiterDetails } from '../model/classification.js';
 import type { LearnedExample } from '../model/prompt.js';
 import { decideCategory } from '../rules/decide.js';
 import { applyRules } from '../rules/rules.js';
@@ -71,7 +71,12 @@ export async function saveClassification(
       deadline: result.flags.deadline,
       amountValue: result.flags.amount ? result.flags.amount.value.toFixed(2) : null,
       amountCurrency: result.flags.amount?.currency ?? null,
-      extracted: result.recruiter ? { recruiter: result.recruiter } : null,
+      // Details corrected by hand are never overwritten.
+      extracted: row.recruiterEdited
+        ? row.extracted
+        : result.recruiter
+          ? { recruiter: result.recruiter }
+          : null,
     })
     .where(eq(messages.id, id));
 
@@ -117,4 +122,55 @@ export async function loadExamples(db: Db, limit = 200): Promise<LearnedExample[
         ]
       : [],
   );
+}
+
+/*
+ * Job details for mail sorted as Recruiter by hand or by a sender rule, which the model never read
+ * as recruiter outreach. Only the details are asked for; the category is never changed.
+ */
+
+/** Queues Recruiter mail that has no details yet, once sorting has had its turn with it. */
+export async function queueRecruiterDetails(db: Db): Promise<number> {
+  const queued = await db
+    .update(messages)
+    .set({ recruiterStatus: 'pending' })
+    .where(
+      and(
+        eq(messages.category, 'recruiter'),
+        isNull(messages.recruiterStatus),
+        eq(messages.recruiterEdited, false),
+        ne(messages.classifyStatus, 'pending'),
+        sql`coalesce(jsonb_typeof(${messages.extracted} -> 'recruiter'), 'null') = 'null'`,
+      ),
+    )
+    .returning({ id: messages.id });
+  return queued.length;
+}
+
+/** The next Recruiter email waiting for its details, newest first. */
+export async function nextRecruiterDetails(db: Db): Promise<string | null> {
+  const [row] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(eq(messages.recruiterStatus, 'pending'))
+    .orderBy(desc(messages.receivedAt))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+export async function saveRecruiterDetails(db: Db, id: string, details: RecruiterDetails) {
+  await db
+    .update(messages)
+    .set({ extracted: { recruiter: details }, recruiterStatus: 'done' })
+    .where(and(eq(messages.id, id), eq(messages.recruiterEdited, false)));
+  // Corrected by hand meanwhile: keep the user's details and just finish.
+  await db
+    .update(messages)
+    .set({ recruiterStatus: 'done' })
+    .where(and(eq(messages.id, id), eq(messages.recruiterStatus, 'pending')));
+}
+
+/** Gives up on one email's details; it stays in the log with them unknown. */
+export async function recruiterDetailsFailed(db: Db, id: string) {
+  await db.update(messages).set({ recruiterStatus: 'failed' }).where(eq(messages.id, id));
 }

@@ -43,6 +43,13 @@
       "when": 1796151547232,
       "tag": "0005_unsubscribe",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796153435055,
+      "tag": "0006_recruiters",
+      "breakpoints": true
     }
   ]
 }

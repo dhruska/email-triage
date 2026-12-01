@@ -85,7 +85,7 @@ describe('sorting with the model', () => {
     const waiting = await countWaiting(db);
     expect(waiting).toBeGreaterThan(5);
 
-    expect(await classifier().drain()).toEqual({ sorted: waiting });
+    expect(await classifier().drain()).toEqual({ sorted: waiting, detailed: 0 });
 
     expect(await countWaiting(db)).toBe(0);
     const subjects = ollama.chats.map((c) => c.subject);
@@ -290,5 +290,89 @@ describe('retention dates', () => {
     mailbox.changeLabels(pm.id, ['INBOX'], []);
     await sync();
     expect((await bySubject('Staff PM role at Acme (remote)')).leftInboxAt).toBeNull();
+  });
+});
+
+describe('job details for mail moved to Recruiter', () => {
+  const FOLLOW_UP = 'Following up: Staff PM at Acme';
+
+  it('reads only the details, keeping the category chosen by hand', async () => {
+    await sync();
+    await classifier().drain();
+    const before = await bySubject(FOLLOW_UP);
+    expect(before.category).not.toBe('recruiter');
+    await setCategoryByHand(db, [before.id], 'recruiter');
+    ollama.chats.length = 0;
+
+    expect(await classifier().drain()).toEqual({ sorted: 0, detailed: 1 });
+
+    const after = await bySubject(FOLLOW_UP);
+    expect(after).toMatchObject({
+      category: 'recruiter',
+      categorySetBy: 'user',
+      recruiterStatus: 'done',
+      extracted: { recruiter: expect.objectContaining({ company: 'Acme', role: 'Staff PM' }) },
+    });
+    // A details-only request: its schema has no category to choose.
+    expect(ollama.chats).toHaveLength(1);
+    expect(ollama.chats[0]!.format).not.toHaveProperty('properties.category');
+    expect(Object.keys(after)).not.toContain('body');
+  });
+
+  it('reads details for mail a sender rule puts in Recruiter', async () => {
+    await sync();
+    await classifier().drain();
+    const row = await bySubject(FOLLOW_UP);
+    await db.insert(senderRules).values({ match: row.fromAddress, category: 'recruiter' });
+    await resortStoredMessages(db);
+    const result = await classifier().drain();
+    expect(result.detailed).toBeGreaterThanOrEqual(1);
+    expect((await bySubject(FOLLOW_UP)).recruiterStatus).toBe('done');
+  });
+
+  it('doesn’t read again what the model already found while sorting', async () => {
+    await sync();
+    await classifier().drain();
+    const original = await bySubject('Staff PM role at Acme (remote)');
+    expect(original.extracted).toMatchObject({
+      recruiter: { pay: { min: 180_000, max: 220_000, currency: 'USD', period: 'year' } },
+    });
+    expect(original.recruiterStatus).toBeNull();
+  });
+
+  it('never overwrites details corrected by hand', async () => {
+    await sync();
+    await classifier().drain();
+    const row = await bySubject(FOLLOW_UP);
+    const mine = {
+      recruiter: {
+        company: 'Mine',
+        role: null,
+        level: null,
+        pay: null,
+        location: null,
+        remote: null,
+      },
+    };
+    await db
+      .update(messages)
+      .set({ recruiterEdited: true, extracted: mine })
+      .where(eq(messages.id, row.id));
+    await setCategoryByHand(db, [row.id], 'recruiter');
+    expect((await classifier().drain()).detailed ?? 0).toBe(0);
+    expect((await bySubject(FOLLOW_UP)).extracted).toEqual(mine);
+  });
+
+  it('gives up on one email the model can’t answer for', async () => {
+    await sync();
+    await classifier().drain();
+    const row = await bySubject(FOLLOW_UP);
+    await setCategoryByHand(db, [row.id], 'recruiter');
+    ollama.mode = 'bad-reply';
+    expect(await classifier().drain()).toEqual({ sorted: 0, detailed: 0 });
+    expect((await bySubject(FOLLOW_UP)).recruiterStatus).toBe('failed');
+    expect(logs.join('\n')).toMatch(
+      /Couldn’t read the job details of one email \(MODEL_BAD_REPLY\)/,
+    );
   });
 });

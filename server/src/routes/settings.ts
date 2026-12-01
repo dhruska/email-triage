@@ -47,11 +47,29 @@ export function registerSettingsRoutes(app: FastifyInstance, db: Db) {
             alertBills: { type: 'boolean' },
             alertPriority: { type: 'boolean' },
             billDueDays: { type: 'integer' },
+            alertRecruiter: { type: 'boolean' },
+            recruiterMinPay: { type: ['integer', 'null'] },
+            recruiterCurrency: { type: 'string', maxLength: 10 },
+            recruiterLocations: {
+              type: 'array',
+              maxItems: 20,
+              items: { type: 'string', maxLength: 60 },
+            },
+            recruiterRemoteOk: { type: 'boolean' },
           },
         },
       },
     },
     async (request) => {
+      // Places are saved trimmed, without blanks or repeats.
+      if (request.body.recruiterLocations) {
+        request.body.recruiterLocations = [
+          ...new Set(request.body.recruiterLocations.map((place) => place.trim()).filter(Boolean)),
+        ];
+      }
+      if (request.body.recruiterCurrency) {
+        request.body.recruiterCurrency = request.body.recruiterCurrency.trim().toUpperCase();
+      }
       const changes = Object.entries(request.body) as Array<
         [keyof AppSettings, AppSettings[keyof AppSettings]]
       >;

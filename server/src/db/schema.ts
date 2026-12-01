@@ -90,6 +90,13 @@ export const messages = pgTable(
     amountCurrency: text('amount_currency'),
     /** Details pulled out by the model, such as a recruiter's company and role. */
     extracted: jsonb(),
+    /**
+     * Reading job details for mail sorted as Recruiter by hand or by a sender rule: pending, done
+     * or failed. Null when not needed.
+     */
+    recruiterStatus: text('recruiter_status'),
+    /** The user corrected the recruiter details by hand; the model never overwrites them. */
+    recruiterEdited: boolean('recruiter_edited').notNull().default(false),
     /** When its Priority alert was dismissed; the email stays in the inbox. */
     alertDismissedAt: timestamp('alert_dismissed_at', tz),
   },
