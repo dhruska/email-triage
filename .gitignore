@@ -29,3 +29,6 @@ token.json
 test-results/
 playwright-report/
 e2e/.auth/
+
+# TypeScript incremental build state
+*.tsbuildinfo
