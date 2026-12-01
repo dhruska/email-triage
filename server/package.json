@@ -8,6 +8,7 @@
     "test": "vitest run",
     "gmail:sign-in": "tsx src/gmail-sign-in.ts",
     "gmail:inbox": "tsx src/gmail-inbox.ts",
+    "model:check": "tsx src/model-check.ts",
     "gmail:sign-out": "tsx src/gmail-sign-out.ts",
     "dev": "tsx watch src/index.ts",
     "start:test": "tsx src/index.ts",
@@ -27,9 +28,12 @@
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",
     "google-auth-library": "11.3.4",
+    "html-to-text": "10.0.1",
+    "ollama": "0.6.4",
     "postgres": "4.2.0"
   },
   "devDependencies": {
+    "@types/html-to-text": "9.0.4",
     "@types/node": "26.6.11",
     "drizzle-kit": "0.31.11",
     "msw": "3.0.8",

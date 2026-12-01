@@ -30,6 +30,7 @@
     "set-password": "npm run set-password -w server",
     "gmail:sign-in": "npm run gmail:sign-in -w server",
     "gmail:inbox": "npm run gmail:inbox -w server",
+    "model:check": "npm run model:check -w server --",
     "gmail:sign-out": "npm run gmail:sign-out -w server",
     "backup": "npm run backup -w server",
     "backup:check": "npm run backup:check -w server --"

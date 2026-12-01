@@ -13,7 +13,7 @@ A private, self-hosted companion to Gmail. It runs on an always-on Mac at home a
 ## Non-goals
 
 - Sending or composing mail
-- Replacing Gmail: the Gmail app keeps working, and everything this app does shows up there as labels and archives
+- Replacing Gmail: the Gmail app keeps working, and this app's archives and read state show up there
 - Deleting mail: the app only labels and archives
 - Other mail providers: Gmail only, one account per install
 
@@ -54,8 +54,8 @@ Use the Gmail API with the `gmail.modify` scope. It can read, label and archive 
 - **Sign-in:** Each user creates their own Google Cloud project with an OAuth desktop client and signs in once on the Mac. The refresh token is stored in the macOS Keychain.
 - **Token expiry:** Projects left in "Testing" status get refresh tokens that expire after 7 days. Publish the project as an unverified personal-use app to avoid weekly sign-ins. If that doesn't hold up, fall back to IMAP with an app password.
 - **Sync:** Every minute, poll `users.history.list` from the last saved `historyId`. If the history has a gap, fall back to a full inbox list. No Pub/Sub needed.
-- **Backfill:** On first run, classify everything in the inbox. Separately, scan only the headers (`format=metadata`) of the last 90 days to count mail per sender for the unsubscribe queue.
-- **Shows up in Gmail:** Each category becomes a Gmail label under one parent (`Triage/Recruiter` and so on). Archiving removes the `INBOX` label. Changes made in Gmail come back in the next sync.
+- **Backfill:** On first run, the model reads the inbox mail that rules couldn't sort, plus mail rules put in Needs you, Bills, Security or Receipts (for summaries and flags). The rest keeps its rule category. Separately, scan only the headers (`format=metadata`) of the last 90 days to count mail per sender for the unsubscribe queue.
+- **Shows up in Gmail:** Archiving removes the `INBOX` label and reading removes `UNREAD`. Archives made in Gmail come back in the next sync. Categories live in the app; copying them to Gmail as labels (`Triage/Recruiter` and so on) is a possible later option.
 - **Reading:** Opening an email fetches the full message from Gmail and shows it in a sandboxed frame. Remote images are blocked by default to stop tracking pixels. Opening an email marks it read in Gmail, as the Gmail app does.
 
 ### Quota and cost
@@ -97,10 +97,12 @@ Each email gets one category plus a few flags. Rules sort what they can, and the
 
 **Pipeline**
 
-1. **Rules:** the user's VIP list, sender rules they've taught it, the `List-Unsubscribe` header, and known receipt senders. A confident rule match skips the model.
-2. **Local model:** everything else. Its input is the sender, subject, date and plain-text body, with quoted replies and signatures removed, cut to about 4,000 characters. Its output is JSON that has to match a schema (Ollama's structured output).
-3. **Low confidence:** under 0.7, the email goes to an Unsorted list to be labeled by hand.
-4. **Learning:** when the user changes a category, the app offers "always for this sender" (a rule) or saves the email as a prompt example. Learned examples are stored in the database, never in the repo.
+1. **Rules:** Gmail's spam label, the user's VIP list and sender rules they've taught it, then built-in header and subject rules (`List-Unsubscribe`, bulk headers, Gmail's tabs, common receipt, order, bill and security subjects).
+2. **Local model:** after the first run, every new email except mail Gmail put in Spam. Its input is the sender, subject, date and plain-text body, with quoted replies and signatures removed, cut to about 4,000 characters. Its output is JSON that has to match a schema (Ollama's structured output).
+3. **Who decides:** the user's own rules (VIPs, sender rules) and Gmail's spam label always decide the category. Otherwise the model decides when its confidence is at or above the threshold (0.7, a setting); below it, a built-in rule's category stands, and mail no rule matched goes to an Unsorted list to be labeled by hand, with the model's guess offered as one tap. The model adds a summary and flags either way.
+4. **Learning:** when the user changes a category, the app offers "always for this sender" (a rule) or saves the email as a prompt example. An example holds the sender, subject, Gmail's snippet and the category, never the body. Learned examples are stored in the database, never in the repo.
+
+The model never triggers an action, so an email that tries to talk it into a category can at worst be mis-sorted. The prompt marks the email as data and tells the model to ignore instructions inside it.
 
 ```json
 {
@@ -119,7 +121,7 @@ Each email gets one category plus a few flags. Rules sort what they can, and the
 }
 ```
 
-**Default model:** Qwen3.6 35B in Ollama (`qwen3.6:35b`). The model is a setting, so users can swap in another one, such as Hermes 4.3. Recommended: an Apple silicon Mac with 32 GB of memory or more.
+**Default model:** Qwen3.6 35B in Ollama (`qwen3.6:35b`, about 23 GB). The model is a setting, so users can swap in another one, such as Hermes 4.3. Recommended: an Apple silicon Mac with 32 GB of memory or more.
 
 ## Screens
 
@@ -173,17 +175,18 @@ Receipts can be sent to a budgeting app as suggested transactions. It's off unle
 | Gmail's snippet                                 | Yes                                                                        |
 | Full body                                       | No: read to classify, then discarded; fetched live when you open the email |
 | Summary, category, flags                        | Yes                                                                        |
+| Learned examples (sender, subject, snippet)     | Yes, until removed in Settings                                             |
 | Extracted details (company, role, amount)       | Yes                                                                        |
 | Attachments                                     | No                                                                         |
 | Gmail refresh token                             | Only in the macOS Keychain                                                 |
 
-- Ollama listens on localhost only, and nothing calls a cloud model.
+- Ollama listens on localhost only, and nothing calls a cloud model. The app refuses an `OLLAMA_URL` off this machine and refuses Ollama's cloud models, which would send the prompt to ollama.com; the self-hosting guide also turns Ollama's cloud features off. Only the worker talks to the model.
 - The app is reachable only on the tailnet, and only after signing in. Tailscale's access rules limit its Service to the owner's own user, and the server refuses requests addressed to any host name but its own.
 - Its Postgres user can read only its own database.
 - Backups hold the same trimmed-down data and nothing more.
 - Logs never include message text.
 - FileVault should be on, so a stolen Mac doesn't expose the database.
-- Summaries of archived mail are dropped after 12 months by default (configurable). Sender counts and the recruiter and receipt logs are kept.
+- The summary and Gmail's snippet of archived mail are cleared 12 months after it leaves the inbox, by default (configurable). Headers, categories, sender counts and the recruiter and receipt logs are kept.
 
 ## Contributing: keep personal data out
 
@@ -214,10 +217,12 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 
 1. **Gmail sign-in:** OAuth, Keychain storage, and confirming the token stays valid past 7 days. Fall back to IMAP if it doesn't.
 2. **Rules-only triage:** sync with the rate limiter and 429 backoff, the first-run backfill with progress shown in the UI, rule-based categories, the inbox view, reading, archiving and bulk-archiving. Also what's needed to use it from a phone: the password sign-in, the launchd service, the Tailscale address, update and status scripts, backups, the installable home-screen app, and CI.
-3. **Local model:** Ollama, model-based sorting, Gmail labels, the Unsorted list, learning from corrections, and dropping summaries of archived mail after the retention period.
+3. **Local model:** Ollama, model-based sorting, the Unsorted list, learning from corrections, settings for the model and retention, and clearing summaries and snippets of archived mail after the retention period.
 4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for rules.
 5. **Unsubscribe queue:** the 90-day header scan, one-click unsubscribe, and the follow-up check.
 6. **Recruiter log:** extracted details, filters, and criteria-based alerts.
 7. **Budgeting-app integration:** the webhook, the Amazon and Venmo parsers, and the Receipts screen.
 8. **Push notifications** for Priority alerts.
 9. **Auto-send** for trusted receipt parsers.
+
+Possible later options, not scheduled: category labels in Gmail (`Triage/…`), and sorting stored mail again after switching models.

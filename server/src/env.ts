@@ -53,3 +53,26 @@ export const getBackupDirsSetting = () => process.env.BACKUP_DIRS;
 
 /** Where Postgres's command line tools are; Homebrew's Postgres 17 by default. */
 export const getPgBin = () => process.env.PG_BIN || undefined;
+
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/**
+ * Ollama's address. It must be on this machine, so email text never leaves it; to use another
+ * Mac's Ollama while developing, forward it to a local port over SSH.
+ */
+export function getOllamaUrl(): string {
+  const url = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new Error('OLLAMA_URL isn’t a valid address, such as http://127.0.0.1:11434');
+  }
+  if (!LOOPBACK.has(parsed.hostname) || !['http:', 'https:'].includes(parsed.protocol)) {
+    throw new Error(
+      'OLLAMA_URL must point at this machine, such as http://127.0.0.1:11434, so email text ' +
+        'never leaves it',
+    );
+  }
+  return parsed.origin;
+}

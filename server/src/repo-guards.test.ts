@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -67,6 +67,37 @@ describe('the app never sends or deletes mail', () => {
       /^import\s+(?!type\b)[^;]*?from\s+['"](@googleapis\/gmail|googleapis)['"]/m.test(code(file)),
     );
     expect(importers).toEqual(['server/src/gmail/api.ts']);
+  });
+});
+
+describe('email text goes only to the local model, and only from the worker', () => {
+  const importsOf = (file: string) =>
+    [...code(file).matchAll(/^import\s+(?!type\b)[^;]*?from\s+['"]([^'"]+)['"]/gm)].map(
+      (m) => m[1]!,
+    );
+
+  it('reaches Ollama only through src/model/ollama.ts', () => {
+    const importers = sourceFiles().filter((file) => importsOf(file).includes('ollama'));
+    expect(importers).toEqual(['server/src/model/ollama.ts']);
+  });
+
+  it('keeps the model client out of the web app, even indirectly', () => {
+    // Follows the web app's imports from its entry point; none may lead to the model client.
+    const reached = new Set<string>();
+    const visit = (file: string) => {
+      if (reached.has(file)) return;
+      reached.add(file);
+      for (const from of importsOf(file)) {
+        if (!from.startsWith('.')) continue;
+        visit(join(dirname(file), from).replace(/\.js$/, '.ts'));
+      }
+    };
+    visit('server/src/index.ts');
+    expect(reached.has('server/src/app.ts')).toBe(true);
+    expect([...reached].filter((file) => file.startsWith('server/src/model/'))).not.toContain(
+      'server/src/model/ollama.ts',
+    );
+    expect([...reached].filter((file) => file.includes('fake-ollama'))).toEqual([]);
   });
 });
 

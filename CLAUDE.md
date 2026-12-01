@@ -16,7 +16,7 @@ A private, self-hosted companion to Gmail: it sorts mail with rules and a local 
 
 ### Keep email content private
 
-- No email text goes to any cloud AI service. Classification runs on Ollama, on localhost only.
+- No email text goes to any cloud AI service. Classification runs on Ollama, on localhost only. `server/src/model/ollama.ts` is the only code that talks to it: it refuses addresses off this machine and Ollama's cloud models (which pass prompts to ollama.com), and only the worker and command-line scripts use it, never the web app. `repo-guards.test.ts` checks this.
 - Logs and error messages never include message text, tokens or secrets. Register secrets with `keepSecret()` (`server/src/cli.ts`) so command output redacts them.
 - Store as little as possible: sync stores headers, labels and Gmail's snippet only. Bodies are fetched live when an email is opened and never stored or cached (see the spec's data table).
 - Emails are shown only in the sandboxed frame built by `client/src/lib/emailFrame.ts`: no scripts, remote content stripped before it reaches the frame, and a content policy as a backstop. Never render email HTML anywhere else.
@@ -48,7 +48,7 @@ Modeled on Pretty Penny (`dhruska/pretty-penny`): same structure and conventions
 | Service       | Two launchd agents (web app, worker), with scripts in `deploy/`               | In place    |
 | Access        | Tailscale Services, limited to the owner; see `docs/self-hosting.md`          | In place    |
 | CI            | GitHub Actions: secrets scan, lint, build, unit and browser tests             | In place    |
-| Model         | Ollama on localhost                                                           | Milestone 3 |
+| Model         | Ollama on localhost, through the official `ollama` package                    | In progress |
 
 ## Conventions
 
@@ -78,5 +78,6 @@ Modeled on Pretty Penny (`dhruska/pretty-penny`): same structure and conventions
 | `npm run gmail:sign-in`  | Signs in to Gmail in the browser and saves the token to the Keychain   |
 | `npm run gmail:inbox`    | Prints the 10 newest inbox subjects                                    |
 | `npm run gmail:sign-out` | Revokes the token at Google and removes it from the Keychain           |
+| `npm run model:check`    | Checks Ollama and the model, and times three made-up emails            |
 | `npm run backup`         | Backs up the database to `BACKUP_DIRS` now                             |
 | `npm run backup:check`   | Restores the newest backup into a throwaway database to prove it works |
