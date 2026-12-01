@@ -25,16 +25,16 @@ A private, self-hosted companion to Gmail. It runs on an always-on Mac at home a
 
 ## Architecture
 
-| Layer | Choice |
-| --- | --- |
-| Client | React, Vite, TanStack Query, React Router, Tailwind, shadcn/ui; installable to a phone's home screen |
-| Server | Node, Fastify, Drizzle |
-| Worker | A separate Node process for sync and classification, so a slow model never blocks the UI |
-| Database | Postgres 17, with its own database and user |
-| Model | Ollama, listening on localhost only |
-| Service | launchd: starts at login, restarts if it stops |
-| Access | Tailscale Services, at an address such as `mail.your-tailnet.ts.net` |
-| Sign-in | A single password, set from the command line |
+| Layer    | Choice                                                                                               |
+| -------- | ---------------------------------------------------------------------------------------------------- |
+| Client   | React, Vite, TanStack Query, React Router, Tailwind, shadcn/ui; installable to a phone's home screen |
+| Server   | Node, Fastify, Drizzle                                                                               |
+| Worker   | A separate Node process for sync and classification, so a slow model never blocks the UI             |
+| Database | Postgres 17, with its own database and user                                                          |
+| Model    | Ollama, listening on localhost only                                                                  |
+| Service  | launchd: starts at login, restarts if it stops                                                       |
+| Access   | Tailscale Services, at an address such as `mail.your-tailnet.ts.net`                                 |
+| Sign-in  | A single password, set from the command line                                                         |
 
 ```
 Phone / laptop ──(Tailscale)──> Web app ──> Gmail API (read live, archive, label)
@@ -62,12 +62,12 @@ Use the Gmail API with the `gmail.modify` scope. It can read, label and archive 
 
 Free. Every Google Cloud project starts on the Standard Tier, which costs nothing and has published limits. Don't enroll in the paid Scaled Tier, and no billing account is needed. The limit that matters is 6,000 quota units per user per minute.
 
-| Call | Units | Typical use |
-| --- | --- | --- |
-| `history.list` | 2 | Check for new mail once a minute |
-| `messages.get` (full) | 60 | Classify a new email, or open one to read |
-| `messages.get` (metadata) | 20 | 90-day header scan |
-| `messages.modify` | 5 | Archive or label one email |
+| Call                      | Units | Typical use                               |
+| ------------------------- | ----- | ----------------------------------------- |
+| `history.list`            | 2     | Check for new mail once a minute          |
+| `messages.get` (full)     | 60    | Classify a new email, or open one to read |
+| `messages.get` (metadata) | 20    | 90-day header scan                        |
+| `messages.modify`         | 5     | Archive or label one email                |
 
 Day-to-day use stays far under the limit. The first backfill doesn't: 5,000 inbox emails is about 300,000 units. The worker therefore:
 
@@ -81,17 +81,17 @@ See [Gmail API usage limits](https://developers.google.com/workspace/gmail/api/r
 
 Each email gets one category plus a few flags. Rules sort what they can, and the local model handles the rest.
 
-| Category | What lands there | Default action |
-| --- | --- | --- |
-| Needs you | VIP senders, real people writing to you, school and family logistics | Stays in inbox |
-| Bills & statements | Bills, statements, autopay notices | Stays in inbox |
-| Security | Sign-in alerts, password resets, 2FA codes | Stays in inbox; alert if unexpected |
-| Recruiter | Outreach about jobs | Logged, then suggested for archive |
-| Receipts | Purchase and payment confirmations | Logged, then suggested for archive |
-| Orders & shipping | Order updates and tracking | Suggested for archive |
-| Newsletters & promos | Bulk mail with a `List-Unsubscribe` header | Suggested for archive; counts toward the unsubscribe queue |
-| FYI | Other automated notifications | Suggested for archive |
-| Spam | Junk that got past Gmail's filter | Suggested for Gmail spam |
+| Category             | What lands there                                                     | Default action                                             |
+| -------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Needs you            | VIP senders, real people writing to you, school and family logistics | Stays in inbox                                             |
+| Bills & statements   | Bills, statements, autopay notices                                   | Stays in inbox                                             |
+| Security             | Sign-in alerts, password resets, 2FA codes                           | Stays in inbox; alert if unexpected                        |
+| Recruiter            | Outreach about jobs                                                  | Logged, then suggested for archive                         |
+| Receipts             | Purchase and payment confirmations                                   | Logged, then suggested for archive                         |
+| Orders & shipping    | Order updates and tracking                                           | Suggested for archive                                      |
+| Newsletters & promos | Bulk mail with a `List-Unsubscribe` header                           | Suggested for archive; counts toward the unsubscribe queue |
+| FYI                  | Other automated notifications                                        | Suggested for archive                                      |
+| Spam                 | Junk that got past Gmail's filter                                    | Suggested for Gmail spam                                   |
 
 **Flags:** `priority`, `deadline` (with the date) and `amount` (with the value).
 
@@ -108,7 +108,14 @@ Each email gets one category plus a few flags. Rules sort what they can, and the
   "confidence": 0.92,
   "summary": "Acme recruiter asking about a Staff PM role, remote.",
   "flags": { "priority": false, "deadline": null, "amount": null },
-  "recruiter": { "company": "Acme", "role": "Staff PM", "level": "Staff", "pay": null, "location": null, "remote": true }
+  "recruiter": {
+    "company": "Acme",
+    "role": "Staff PM",
+    "level": "Staff",
+    "pay": null,
+    "location": null,
+    "remote": true
+  }
 }
 ```
 
@@ -116,14 +123,14 @@ Each email gets one category plus a few flags. Rules sort what they can, and the
 
 ## Screens
 
-| Screen | What it does |
-| --- | --- |
-| Digest (home) | A Priority strip, counts by category since the last digest, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Morning and evening editions at configurable times |
-| Inbox | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read |
-| Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze |
-| Recruiter log | Company, role, level, pay, location, remote-friendly or not, and date; filterable, each row linking to its email |
-| Receipts | Merchant, amount, date and status (pending, sent, skipped) |
-| Settings | VIP senders, sender rules, alert rules, recruiter criteria, digest times, model, retention |
+| Screen            | What it does                                                                                                                                                                                                         |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Digest (home)     | A Priority strip, counts by category since the last digest, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Morning and evening editions at configurable times |
+| Inbox             | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read                                                                                                 |
+| Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                           |
+| Recruiter log     | Company, role, level, pay, location, remote-friendly or not, and date; filterable, each row linking to its email                                                                                                     |
+| Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                           |
+| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, digest times, model, retention                                                                                                                           |
 
 ## Unsubscribe flow
 
@@ -142,13 +149,13 @@ Spam never goes in the queue, because unsubscribing from real spam confirms the 
 
 Alerts appear in the Priority strip at the top of the Digest. All rules are edited in Settings.
 
-| Trigger | Rule |
-| --- | --- |
-| VIP sender | Any sender on the VIP list (empty by default) |
-| Security alert | A new sign-in or password reset |
-| Bill due soon | A due date within 3 days |
-| Recruiter match | Meets the recruiter criteria: `{ minPay, locations[], remoteOk }`. No criteria are set by default. Outreach that doesn't state pay gets no alert, but stays in the log with pay marked unknown |
-| Model marks priority | A real person with a deadline or a direct question |
+| Trigger              | Rule                                                                                                                                                                                           |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VIP sender           | Any sender on the VIP list (empty by default)                                                                                                                                                  |
+| Security alert       | A new sign-in or password reset                                                                                                                                                                |
+| Bill due soon        | A due date within 3 days                                                                                                                                                                       |
+| Recruiter match      | Meets the recruiter criteria: `{ minPay, locations[], remoteOk }`. No criteria are set by default. Outreach that doesn't state pay gets no alert, but stays in the log with pay marked unknown |
+| Model marks priority | A real person with a deadline or a direct question                                                                                                                                             |
 
 ## Budgeting-app integration (optional)
 
@@ -160,15 +167,15 @@ Receipts can be sent to a budgeting app as suggested transactions. It's off unle
 
 ## Data, privacy and security
 
-| Data | Stored? |
-| --- | --- |
-| Headers (from, to, subject, date, list headers) | Yes |
-| Gmail's snippet | Yes |
-| Full body | No: read to classify, then discarded; fetched live when you open the email |
-| Summary, category, flags | Yes |
-| Extracted details (company, role, amount) | Yes |
-| Attachments | No |
-| Gmail refresh token | Only in the macOS Keychain |
+| Data                                            | Stored?                                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------------------- |
+| Headers (from, to, subject, date, list headers) | Yes                                                                        |
+| Gmail's snippet                                 | Yes                                                                        |
+| Full body                                       | No: read to classify, then discarded; fetched live when you open the email |
+| Summary, category, flags                        | Yes                                                                        |
+| Extracted details (company, role, amount)       | Yes                                                                        |
+| Attachments                                     | No                                                                         |
+| Gmail refresh token                             | Only in the macOS Keychain                                                 |
 
 - Ollama listens on localhost only, and nothing calls a cloud model.
 - The app is reachable only on the tailnet, and only after signing in.
@@ -192,12 +199,12 @@ This is a public repo. Code and generic defaults go here. Anything about a speci
 
 Develop on one machine, and run the app on an always-on Mac. Real mail only ever touches the always-on Mac.
 
-| | Development machine | Always-on Mac |
-| --- | --- | --- |
-| Gmail account | A test Gmail account | Your real account |
-| Postgres | Local dev database | Production database |
-| Model | A smaller model in Ollama, or the always-on Mac's Ollama over Tailscale while testing | The default model, localhost only |
-| Deploy | Commit and push | `git pull` and the update script, over Tailscale SSH |
+|               | Development machine                                                                   | Always-on Mac                                        |
+| ------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Gmail account | A test Gmail account                                                                  | Your real account                                    |
+| Postgres      | Local dev database                                                                    | Production database                                  |
+| Model         | A smaller model in Ollama, or the always-on Mac's Ollama over Tailscale while testing | The default model, localhost only                    |
+| Deploy        | Commit and push                                                                       | `git pull` and the update script, over Tailscale SSH |
 
 - **Google Cloud:** one project, owned by the account you'll keep long term. Add both Gmail addresses as test users on the OAuth consent screen.
 - **OAuth client file:** `~/Library/Application Support/Email Triage/client_secret.json` on each machine, never in the repo.
