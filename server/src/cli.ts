@@ -1,9 +1,18 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** A problem the person running a command can fix. Its message is shown as is, without a stack. */
+/**
+ * A problem the person can fix. Its message is shown as is, without a stack. The optional code,
+ * such as SIGN_IN_EXPIRED, lets the app show the right help.
+ */
 export class UserError extends Error {
   override name = 'UserError';
+  constructor(
+    message: string,
+    public code?: string,
+  ) {
+    super(message);
+  }
 }
 
 const secrets = new Set<string>();

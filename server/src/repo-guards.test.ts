@@ -54,6 +54,13 @@ describe('the app never sends or deletes mail', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('changes labels only through src/gmail/api.ts', () => {
+    const changers = sourceFiles().filter((file) =>
+      /\b(batchModify|messages\s*\.\s*modify)\s*\(/.test(code(file)),
+    );
+    expect(changers).toEqual(['server/src/gmail/api.ts']);
+  });
+
   it('reaches the Gmail API only through src/gmail/api.ts', () => {
     const importers = sourceFiles().filter((file) =>
       /from\s+['"](@googleapis\/gmail|googleapis)['"]/.test(code(file)),

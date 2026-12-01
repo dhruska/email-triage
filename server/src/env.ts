@@ -34,3 +34,16 @@ export const getSecureCookies = () => process.env.SECURE_COOKIES === 'true';
 
 /** The app's address on the tailnet, such as https://mail.example.ts.net. */
 export const getPublicUrl = () => process.env.PUBLIC_URL || undefined;
+
+/**
+ * The fake Gmail server's address, for development and browser tests. When set, the app uses the
+ * fake's made-up mail instead of signing in to Google. It must be on this machine.
+ */
+export function getFakeGmailUrl(): string | undefined {
+  const url = process.env.FAKE_GMAIL_URL;
+  if (!url) return undefined;
+  if (!['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) {
+    throw new Error('FAKE_GMAIL_URL must point at this machine, such as http://127.0.0.1:4741/');
+  }
+  return url.endsWith('/') ? url : `${url}/`;
+}

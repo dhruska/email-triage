@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import Fastify, { LogController } from 'fastify';
 import type { Db } from './db/client.js';
 import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
+import { registerSyncRoutes } from './routes/sync.js';
 
 interface AppOptions extends AuthOptions {
   logger?: boolean;
@@ -62,6 +63,8 @@ export function buildApp(db: Db, options: AppOptions = {}) {
     await db.execute(sql`select 1`);
     return { message: 'Hello from Email Triage' };
   });
+
+  registerSyncRoutes(app, db);
 
   return app;
 }

@@ -1,12 +1,31 @@
-import { gmail } from '@googleapis/gmail';
+import { gmail, type gmail_v1 } from '@googleapis/gmail';
 import type { OAuth2Client } from 'google-auth-library';
-import { gmailError } from './google-errors.js';
+import { googleErrorDetails, gmailError } from './google-errors.js';
+import { decodeSnippet, parseAddress } from './headers.js';
+import { noLimit, QUOTA_COST, type RateLimiter } from './rate-limiter.js';
+import { withRetry, type RetryOptions } from './retry.js';
 
 /*
  * The only module that talks to the Gmail API. It exposes only what the app needs. The app never
  * sends, trashes or deletes mail: don't add messages.send, drafts, trash, delete or batchDelete
- * here or anywhere else. src/repo-guards.test.ts checks this. See CLAUDE.md.
+ * here or anywhere else. Label changes are limited to the labels below, so mail can't be moved to
+ * Trash or Spam by changing its labels either. src/repo-guards.test.ts checks this. See CLAUDE.md.
  */
+
+/** The only labels the app may add or remove: INBOX to archive or undo, UNREAD to mark read. */
+export const CHANGEABLE_LABELS = new Set(['INBOX', 'UNREAD']);
+
+/** The headers sync keeps; everything rules need, and nothing from the body. */
+export const SYNCED_HEADERS = [
+  'From',
+  'To',
+  'Subject',
+  'List-Unsubscribe',
+  'List-Unsubscribe-Post',
+  'List-Id',
+  'Precedence',
+  'Auto-Submitted',
+] as const;
 
 export interface InboxMessage {
   id: string;
@@ -14,43 +33,216 @@ export interface InboxMessage {
   receivedAt: Date;
 }
 
-export function createGmailClient(auth: OAuth2Client) {
-  // Retries and rate limiting arrive with sync in Milestone 2.
-  const api = gmail({ version: 'v1', auth, retry: false });
+/** A message's metadata as sync stores it. */
+export interface MessageHeaders {
+  id: string;
+  threadId: string;
+  labelIds: string[];
+  receivedAt: Date;
+  snippet: string;
+  fromName: string;
+  fromAddress: string;
+  toHeader: string;
+  subject: string;
+  listUnsubscribe: string | null;
+  listUnsubscribePost: string | null;
+  listId: string | null;
+  precedence: string | null;
+  autoSubmitted: string | null;
+}
+
+/** Gmail no longer has history from the requested position, so a full sync is needed. */
+export class HistoryExpiredError extends Error {
+  override name = 'HistoryExpiredError';
+}
+
+export interface GmailClientOptions {
+  /** Points the client at the fake Gmail server for development and browser tests. */
+  rootUrl?: string;
+  limiter?: RateLimiter;
+  retry?: RetryOptions;
+}
+
+function header(message: gmail_v1.Schema$Message, name: string): string | null {
+  const found = message.payload?.headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase());
+  return found?.value?.trim() ?? null;
+}
+
+function toHeaders(message: gmail_v1.Schema$Message): MessageHeaders {
+  const from = parseAddress(header(message, 'From') ?? '');
+  return {
+    id: message.id ?? '',
+    threadId: message.threadId ?? '',
+    labelIds: message.labelIds ?? [],
+    receivedAt: new Date(Number(message.internalDate ?? 0)),
+    snippet: decodeSnippet(message.snippet ?? ''),
+    fromName: from.name,
+    fromAddress: from.address,
+    toHeader: header(message, 'To') ?? '',
+    subject: header(message, 'Subject') ?? '',
+    listUnsubscribe: header(message, 'List-Unsubscribe'),
+    listUnsubscribePost: header(message, 'List-Unsubscribe-Post'),
+    listId: header(message, 'List-Id'),
+    precedence: header(message, 'Precedence'),
+    autoSubmitted: header(message, 'Auto-Submitted'),
+  };
+}
+
+function checkLabels(labels: string[]) {
+  for (const label of labels) {
+    if (!CHANGEABLE_LABELS.has(label)) {
+      throw new Error(`Email Triage doesn’t change the ${label} label.`);
+    }
+  }
+}
+
+export function createGmailClient(auth: OAuth2Client, options: GmailClientOptions = {}) {
+  const api = gmail({
+    version: 'v1',
+    auth,
+    // Retries happen here, with backoff and the rate limiter, rather than in Google's library.
+    retry: false,
+    ...(options.rootUrl && { rootUrl: options.rootUrl }),
+  });
+  const limiter = options.limiter ?? noLimit;
+
+  /** Waits for quota, makes the call, and retries if Gmail asks. Errors are Google's own. */
+  function rawCall<T>(cost: number, request: () => Promise<{ data: T }>): Promise<T> {
+    return withRetry(async () => {
+      await limiter.take(cost);
+      return (await request()).data;
+    }, options.retry);
+  }
+
+  /** As rawCall, with errors explained in plain terms. */
+  async function call<T>(cost: number, request: () => Promise<{ data: T }>): Promise<T> {
+    try {
+      return await rawCall(cost, request);
+    } catch (error) {
+      throw gmailError(error);
+    }
+  }
+
+  /** Adds and removes labels on up to 1,000 messages at once. */
+  async function changeLabels(ids: string[], add: string[], remove: string[]) {
+    checkLabels([...add, ...remove]);
+    for (let start = 0; start < ids.length; start += 1000) {
+      const batch = ids.slice(start, start + 1000);
+      await call(QUOTA_COST.messagesBatchModify, () =>
+        api.users.messages.batchModify({
+          userId: 'me',
+          requestBody: { ids: batch, addLabelIds: add, removeLabelIds: remove },
+        }),
+      );
+    }
+  }
 
   return {
-    /** The newest messages in the inbox, newest first, with only their Subject header. */
-    async newestInboxMessages(count = 10): Promise<InboxMessage[]> {
+    /** The signed-in address and Gmail's current history position. */
+    async profile() {
+      const data = await call(QUOTA_COST.getProfile, () => api.users.getProfile({ userId: 'me' }));
+      return { emailAddress: data.emailAddress ?? '', historyId: data.historyId ?? '' };
+    },
+
+    /** One page of inbox message IDs, newest first. */
+    async inboxPage(pageToken?: string) {
+      const data = await call(QUOTA_COST.messagesList, () =>
+        api.users.messages.list({ userId: 'me', labelIds: ['INBOX'], maxResults: 500, pageToken }),
+      );
+      return {
+        ids: (data.messages ?? []).flatMap((message) => message.id ?? []),
+        nextPageToken: data.nextPageToken ?? undefined,
+      };
+    },
+
+    /** A message's headers, labels and snippet, or null if it no longer exists. */
+    async messageHeaders(id: string): Promise<MessageHeaders | null> {
       try {
-        const list = await api.users.messages.list({
-          userId: 'me',
-          labelIds: ['INBOX'],
-          maxResults: count,
-        });
-        const ids = (list.data.messages ?? []).flatMap((message) => message.id ?? []);
-        const messages = await Promise.all(
-          ids.map((id) =>
-            api.users.messages.get({
-              userId: 'me',
-              id,
-              format: 'metadata',
-              metadataHeaders: ['Subject'],
-            }),
-          ),
+        const data = await rawCall(QUOTA_COST.messagesGetMetadata, () =>
+          api.users.messages.get({
+            userId: 'me',
+            id,
+            format: 'metadata',
+            metadataHeaders: [...SYNCED_HEADERS],
+          }),
         );
-        return messages
-          .map(({ data }) => {
-            const header = data.payload?.headers?.find((h) => h.name?.toLowerCase() === 'subject');
-            return {
-              id: data.id ?? '',
-              subject: header?.value?.trim() || '(no subject)',
-              receivedAt: new Date(Number(data.internalDate ?? 0)),
-            };
-          })
-          .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+        return toHeaders(data);
       } catch (error) {
+        if (googleErrorDetails(error).status === 404) return null;
         throw gmailError(error);
       }
     },
+
+    /**
+     * The IDs of messages that changed since a history position, and the new position. Throws
+     * HistoryExpiredError when Gmail no longer has history that far back.
+     */
+    async changesSince(startHistoryId: string) {
+      const ids = new Set<string>();
+      let historyId = startHistoryId;
+      let pageToken: string | undefined;
+      do {
+        let data: gmail_v1.Schema$ListHistoryResponse;
+        try {
+          data = await rawCall(QUOTA_COST.historyList, () =>
+            api.users.history.list({
+              userId: 'me',
+              startHistoryId,
+              pageToken,
+              historyTypes: ['messageAdded', 'messageDeleted', 'labelAdded', 'labelRemoved'],
+            }),
+          );
+        } catch (error) {
+          if (googleErrorDetails(error).status === 404) throw new HistoryExpiredError();
+          throw gmailError(error);
+        }
+        for (const record of data.history ?? []) {
+          for (const message of record.messages ?? []) if (message.id) ids.add(message.id);
+        }
+        historyId = data.historyId ?? historyId;
+        pageToken = data.nextPageToken ?? undefined;
+      } while (pageToken);
+      return { ids: [...ids], historyId };
+    },
+
+    /** The newest messages in the inbox, newest first, with only their Subject header. */
+    async newestInboxMessages(count = 10): Promise<InboxMessage[]> {
+      const list = await call(QUOTA_COST.messagesList, () =>
+        api.users.messages.list({ userId: 'me', labelIds: ['INBOX'], maxResults: count }),
+      );
+      const ids = list.messages ?? [];
+      const messages = await Promise.all(
+        ids
+          .flatMap((message) => message.id ?? [])
+          .map((id) =>
+            call(QUOTA_COST.messagesGetMetadata, () =>
+              api.users.messages.get({
+                userId: 'me',
+                id,
+                format: 'metadata',
+                metadataHeaders: ['Subject'],
+              }),
+            ),
+          ),
+      );
+      return messages
+        .map((data) => ({
+          id: data.id ?? '',
+          subject: header(data, 'Subject') || '(no subject)',
+          receivedAt: new Date(Number(data.internalDate ?? 0)),
+        }))
+        .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+    },
+
+    /** Archives: removes the INBOX label. Nothing is deleted; the mail stays in All Mail. */
+    archive: (ids: string[]) => changeLabels(ids, [], ['INBOX']),
+
+    /** Undoes archiving: puts the INBOX label back. */
+    unarchive: (ids: string[]) => changeLabels(ids, ['INBOX'], []),
+
+    /** Marks messages read, as opening them in Gmail does. */
+    markRead: (ids: string[]) => changeLabels(ids, [], ['UNREAD']),
   };
 }
+
+export type GmailClient = ReturnType<typeof createGmailClient>;

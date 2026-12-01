@@ -80,9 +80,8 @@ describe('newestInboxMessages', () => {
     [HttpResponse.error(), /Couldn’t reach Google/],
   ])('explains Gmail errors in plain terms (%#)', async (response, message) => {
     google.use(http.get(`${GMAIL_URL}/messages`, () => response));
-    await expect(createGmailClient(signedInClient()).newestInboxMessages()).rejects.toThrow(
-      message,
-    );
+    const gmail = createGmailClient(signedInClient(), { retry: { attempts: 1 } });
+    await expect(gmail.newestInboxMessages()).rejects.toThrow(message);
   });
 
   it('asks to sign in again when Google no longer accepts the refresh token', async () => {

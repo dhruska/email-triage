@@ -14,7 +14,9 @@
     "set-password": "tsx src/set-password.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "db:migrate:test": "tsx src/db/migrate.ts --test"
+    "db:migrate:test": "tsx src/db/migrate.ts --test",
+    "worker": "tsx watch src/worker.ts",
+    "fake-gmail": "tsx src/fake-gmail/server.ts"
   },
   "dependencies": {
     "@googleapis/gmail": "22.1.0",

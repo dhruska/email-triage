@@ -1,5 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { OAuth2Client } from 'google-auth-library';
+import { createGmailClient } from '../gmail/api.js';
 import type { OAuthClientConfig } from '../gmail/client-file.js';
 import type { RunSecurity } from '../gmail/keychain.js';
 import { GMAIL_SCOPE, type SavedSignIn } from '../gmail/oauth.js';
@@ -145,4 +147,20 @@ export function fakeSecurity() {
     return { code: 1, stdout: '', stderr: 'unknown command' };
   };
   return { run, items, calls };
+}
+
+/** Answers every Gmail API request from this fake mailbox. */
+export function useFakeMailbox(mailbox: import('../fake-gmail/mailbox.js').FakeMailbox) {
+  google.use(
+    http.all('https://gmail.googleapis.com/gmail/v1/*', ({ request }) => mailbox.handle(request)),
+  );
+}
+
+/** A Gmail client with a made-up access token, retrying instantly, for use with the fake. */
+export function testGmailClient() {
+  const oauth = new OAuth2Client({ clientId: 'id', clientSecret: 'secret' });
+  oauth.setCredentials({ access_token: 'test-access-token', expiry_date: Date.now() + 3_600_000 });
+  return createGmailClient(oauth, {
+    retry: { attempts: 3, clock: { now: () => 0, sleep: async () => {} } },
+  });
 }
