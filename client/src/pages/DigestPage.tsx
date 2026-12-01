@@ -1,0 +1,380 @@
+import { api, type AlertReason, type Digest, type MessageSummary } from '@/api';
+import { Button } from '@/components/ui/button';
+import { CATEGORIES, CATEGORY_NAMES } from '@/lib/categories';
+import { dueLabel, shortTime, sinceLabel } from '@/lib/time';
+import { useArchive } from '@/lib/useArchive';
+import { cn } from '@/lib/utils';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Archive, BellRing, ChevronDown, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, Navigate, useLocation } from 'react-router';
+import { toast } from 'sonner';
+
+/** The most emails one archive request takes; larger batches go in several. */
+const ARCHIVE_LIMIT = 1000;
+
+function Section({
+  title,
+  count,
+  icon,
+  children,
+}: {
+  title: string;
+  count?: number;
+  icon?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="space-y-2">
+      <h2 className="flex items-center gap-2 px-4 text-sm font-semibold">
+        {icon}
+        {title}
+        {count !== undefined && (
+          <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+        )}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+const card = 'overflow-hidden border-y bg-card sm:mx-4 sm:rounded-lg sm:border';
+
+function reasonLabel(reason: AlertReason, message: MessageSummary): string {
+  switch (reason) {
+    case 'vip':
+      return 'VIP';
+    case 'security':
+      return 'Security alert';
+    case 'bill-due':
+      return message.deadline ? dueLabel(message.deadline) : 'Bill due';
+    case 'priority':
+      return 'Priority';
+  }
+}
+
+/** One email in the digest: sender, subject and the model's summary, linking to the reader. */
+function EmailLink({ message, children }: { message: MessageSummary; children?: ReactNode }) {
+  return (
+    <Link
+      to={`/m/${message.id}`}
+      className="block min-w-0 flex-1 outline-none focus-visible:underline"
+    >
+      {children}
+      <div className="flex items-baseline gap-2">
+        {message.unread && (
+          <span
+            className="size-2 shrink-0 self-center rounded-full bg-unread"
+            aria-label="Unread"
+          />
+        )}
+        <span className={cn('truncate', message.unread ? 'font-semibold' : 'font-medium')}>
+          {message.fromName || message.fromAddress}
+        </span>
+        <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+          {shortTime(message.receivedAt)}
+        </span>
+      </div>
+      <div className="truncate text-sm">{message.subject || '(no subject)'}</div>
+      <div className="truncate text-sm text-muted-foreground">
+        {message.summary ?? message.snippet}
+      </div>
+    </Link>
+  );
+}
+
+function PriorityStrip({ alerts }: { alerts: Digest['alerts'] }) {
+  const queryClient = useQueryClient();
+  const dismiss = useMutation({
+    mutationFn: api.dismissAlerts,
+    onMutate: async (ids: string[]) => {
+      await queryClient.cancelQueries({ queryKey: ['digest'] });
+      const before = queryClient.getQueryData<Digest>(['digest']);
+      if (before) {
+        queryClient.setQueryData<Digest>(['digest'], {
+          ...before,
+          alerts: before.alerts.filter((alert) => !ids.includes(alert.id)),
+        });
+      }
+      return { before };
+    },
+    onSuccess: () => toast('Alert dismissed. The email stays in your inbox.'),
+    onError: (error, _ids, context) => {
+      if (context?.before) queryClient.setQueryData(['digest'], context.before);
+      toast.error(error.message);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['digest'] }),
+  });
+
+  return (
+    <Section
+      title="Priority"
+      count={alerts.length}
+      icon={<BellRing className="size-4 text-warning" />}
+    >
+      <ul className={cn(card, 'divide-y border-warning/40')}>
+        {alerts.map((alert) => (
+          <li key={alert.id} className="flex items-start gap-2 px-4 py-3">
+            <EmailLink message={alert}>
+              <div className="mb-1 flex flex-wrap gap-1.5">
+                {alert.reasons.map((reason) => (
+                  <span
+                    key={reason}
+                    className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning"
+                  >
+                    {reasonLabel(reason, alert)}
+                  </span>
+                ))}
+              </div>
+            </EmailLink>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Dismiss the alert for “${alert.subject || '(no subject)'}”`}
+              title="Dismiss alert"
+              onClick={() => dismiss.mutate([alert.id])}
+            >
+              <X />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
+function NewCounts({ digest }: { digest: Digest }) {
+  const since = sinceLabel(digest.edition.since);
+  const keys = [...CATEGORIES.filter((c) => c !== 'spam'), 'unsorted' as const, 'spam' as const];
+  const counted = keys.filter((key) => (digest.counts[key] ?? 0) > 0);
+  return (
+    <Section title={`New since ${since}`}>
+      {counted.length === 0 ? (
+        <p className="px-4 text-sm text-muted-foreground">No new mail since {since}.</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2 px-4">
+          {counted.map((key) => (
+            <li key={key}>
+              <Link
+                to={`/inbox?c=${key}`}
+                className="inline-flex rounded-full border bg-card px-3 py-1 text-sm whitespace-nowrap hover:bg-muted"
+              >
+                {CATEGORY_NAMES[key]}
+                <span className="ml-1.5 tabular-nums opacity-80">{digest.counts[key]}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+/** A checkbox that can show "some ticked". */
+function GroupCheckbox({
+  checked,
+  some,
+  label,
+  onChange,
+}: {
+  checked: boolean;
+  some: boolean;
+  label: string;
+  onChange: (on: boolean) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = some && !checked;
+  }, [some, checked]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      className="size-4 shrink-0 accent-[var(--primary)]"
+      aria-label={label}
+      checked={checked}
+      onChange={(event) => onChange(event.target.checked)}
+    />
+  );
+}
+
+/** Bulk and automated mail to clear: everything ticked to start with, archived with one button. */
+function SuggestedBatch({ groups }: { groups: Digest['suggested'] }) {
+  const archive = useArchive();
+  const [unticked, setUnticked] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Set<string>>(new Set());
+
+  const all = groups.flatMap((group) => group.messages.map((m) => m.id));
+  const ticked = all.filter((id) => !unticked.has(id));
+
+  function tick(ids: string[], on: boolean) {
+    setUnticked((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (on) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  }
+
+  function archiveTicked() {
+    for (let start = 0; start < ticked.length; start += ARCHIVE_LIMIT) {
+      archive.mutate(ticked.slice(start, start + ARCHIVE_LIMIT));
+    }
+    setUnticked(new Set());
+  }
+
+  return (
+    <Section title="Suggested to clear" count={all.length}>
+      <div className={card}>
+        <ul className="divide-y">
+          {groups.map((group) => {
+            const name = CATEGORY_NAMES[group.category];
+            const ids = group.messages.map((m) => m.id);
+            const tickedHere = ids.filter((id) => !unticked.has(id)).length;
+            const isOpen = open.has(group.category);
+            return (
+              <li key={group.category}>
+                <div className="flex items-center gap-3 px-4 py-2.5">
+                  <GroupCheckbox
+                    label={`Clear ${name}`}
+                    checked={tickedHere === ids.length}
+                    some={tickedHere > 0}
+                    onChange={(on) => tick(ids, on)}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    {name}{' '}
+                    <span className="text-muted-foreground tabular-nums">
+                      {tickedHere === ids.length ? ids.length : `${tickedHere} of ${ids.length}`}
+                    </span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={isOpen}
+                    aria-label={`${isOpen ? 'Hide' : 'Show'} the emails in ${name}`}
+                    onClick={() =>
+                      setOpen((current) => {
+                        const next = new Set(current);
+                        if (isOpen) next.delete(group.category);
+                        else next.add(group.category);
+                        return next;
+                      })
+                    }
+                  >
+                    <ChevronDown className={cn('transition-transform', isOpen && 'rotate-180')} />
+                  </Button>
+                </div>
+                {isOpen && (
+                  <ul className="border-t bg-muted/40">
+                    {group.messages.map((message) => (
+                      <li key={message.id} className="flex items-center gap-3 py-2 pr-4 pl-11">
+                        <input
+                          type="checkbox"
+                          className="size-4 shrink-0 accent-[var(--primary)]"
+                          aria-label={`Clear “${message.subject || '(no subject)'}”`}
+                          checked={!unticked.has(message.id)}
+                          onChange={(event) => tick([message.id], event.target.checked)}
+                        />
+                        <Link
+                          to={`/m/${message.id}`}
+                          className="min-w-0 flex-1 text-sm outline-none focus-visible:underline"
+                        >
+                          <span className="block truncate">
+                            {message.subject || '(no subject)'}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {message.fromName || message.fromAddress} ·{' '}
+                            {shortTime(message.receivedAt)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex items-center gap-3 border-t px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+            Archived mail stays in Gmail’s All Mail.
+          </p>
+          <Button disabled={ticked.length === 0} onClick={archiveTicked}>
+            <Archive /> Archive all {ticked.length}
+          </Button>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/** The home page: alerts, what's new since the last digest, Needs you, and mail to clear. */
+export function DigestPage() {
+  const location = useLocation();
+  const digest = useQuery({ queryKey: ['digest'], queryFn: api.digest, refetchInterval: 60_000 });
+
+  // Links from before the inbox moved, such as /?c=bills, still open the inbox.
+  if (new URLSearchParams(location.search).has('c')) {
+    return <Navigate to={`/inbox${location.search}`} replace />;
+  }
+
+  const data = digest.data;
+  const nothing =
+    data &&
+    data.alerts.length === 0 &&
+    data.needsYou.length === 0 &&
+    data.suggested.length === 0 &&
+    data.spam === 0;
+
+  return (
+    <main className="flex-1 space-y-6 pt-4 pb-16">
+      <div className="px-4">
+        <h1 className="text-lg font-semibold">
+          {data?.edition.name === 'evening' ? 'Evening digest' : 'Morning digest'}
+        </h1>
+      </div>
+
+      {digest.isPending && <p className="px-4 py-8 text-center text-muted-foreground">Loading…</p>}
+      {digest.isError && (
+        <p role="alert" className="px-4 py-8 text-center text-negative">
+          {digest.error.message}
+        </p>
+      )}
+
+      {data && (
+        <>
+          {data.alerts.length > 0 && <PriorityStrip alerts={data.alerts} />}
+          <NewCounts digest={data} />
+          {data.needsYou.length > 0 && (
+            <Section title="Needs you" count={data.needsYou.length}>
+              <ul className={cn(card, 'divide-y')}>
+                {data.needsYou.map((message) => (
+                  <li key={message.id} className="px-4 py-3">
+                    <EmailLink message={message} />
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+          {data.suggested.length > 0 && <SuggestedBatch groups={data.suggested} />}
+          {data.spam > 0 && (
+            <p className="px-4 text-sm text-muted-foreground">
+              {data.spam === 1 ? '1 email looks' : `${data.spam} emails look`} like spam.{' '}
+              <Link to="/inbox?c=spam" className="text-foreground underline">
+                Review in the inbox
+              </Link>
+              , then archive or mark them as spam in Gmail.
+            </p>
+          )}
+          {nothing && (
+            <p className="px-4 py-12 text-center text-muted-foreground">
+              All clear: nothing needs you and nothing to clear.
+            </p>
+          )}
+        </>
+      )}
+    </main>
+  );
+}

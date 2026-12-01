@@ -3,7 +3,8 @@ import { Button } from '@/components/ui/button';
 import { signInPath } from '@/lib/signIn';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut, Settings } from 'lucide-react';
-import { Link, Navigate, Outlet, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useNavigate } from 'react-router';
+import { cn } from '@/lib/utils';
 import { Mark } from './Mark';
 import { StatusStrip } from './StatusStrip';
 
@@ -54,6 +55,28 @@ export function AppLayout() {
           <LogOut />
         </Button>
       </header>
+      <nav aria-label="Main" className="flex border-b bg-card px-2">
+        {[
+          { to: '/', name: 'Digest' },
+          { to: '/inbox', name: 'Inbox' },
+        ].map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            end
+            className={({ isActive }) =>
+              cn(
+                '-mb-px border-b-2 px-4 py-2 text-sm font-medium',
+                isActive
+                  ? 'border-primary text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )
+            }
+          >
+            {tab.name}
+          </NavLink>
+        ))}
+      </nav>
       <StatusStrip />
       <Outlet />
     </div>

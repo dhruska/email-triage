@@ -11,14 +11,15 @@ test('opens an email live from Gmail and marks it read there', async ({ page }) 
   const id = await idOf('Dinner Saturday?');
   expect(await gmailLabels(id)).toContain('UNREAD');
 
-  await page.goto('/');
+  await page.goto('/inbox');
   await page.getByRole('link', { name: /Dinner Saturday\?/ }).click();
   await expect(page.getByRole('heading', { name: 'Dinner Saturday?' })).toBeVisible();
   await expect(page.getByText('Are you free Saturday around 7?')).toBeVisible();
   await expect(page.getByText('No rule matched yet')).toBeVisible();
   await expect.poll(() => gmailLabels(id)).not.toContain('UNREAD');
 
-  await page.getByRole('link', { name: 'Back to inbox' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
   const row = page.getByTestId('message-row').filter({ hasText: 'Dinner Saturday?' });
   await expect(row.getByLabel('Unread')).toHaveCount(0);
 });
@@ -60,7 +61,7 @@ test('archives from the reader and goes back to the inbox', async ({ page }) => 
   await page.goto(`/m/${id}`);
   await expect(page.getByRole('heading', { name: 'Your weekly digest' })).toBeVisible();
   await page.getByRole('button', { name: 'Archive' }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/inbox$/);
   await expect(page.getByText('Your weekly digest')).toHaveCount(0);
   await expect.poll(() => gmailLabels(id)).not.toContain('INBOX');
 });

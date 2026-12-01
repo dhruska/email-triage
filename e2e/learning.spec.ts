@@ -7,26 +7,26 @@ test.beforeEach(async () => {
 
 test('shows the model’s summary in the inbox', async ({ page }) => {
   await classifyNow();
-  await page.goto('/?c=recruiter');
+  await page.goto('/inbox?c=recruiter');
   await expect(page.getByText('About: Staff PM role at Acme (remote)')).toBeVisible();
 });
 
 test('offers the model’s guess for Unsorted mail as one tap', async ({ page }) => {
   await answerFor('Quick question', 'needs_you', 0.55);
   await classifyNow();
-  await page.goto('/?c=unsorted');
+  await page.goto('/inbox?c=unsorted');
   const row = page.getByRole('listitem').filter({ hasText: 'Quick question about the proposal' });
   await expect(row.getByText('Looks like Needs you (55% sure)')).toBeVisible();
 
   await row.getByRole('button', { name: 'Yes, Needs you' }).click();
   await expect(page.getByText('Moved to Needs you')).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Learn from this' })).toHaveCount(0);
-  await page.goto('/?c=needs_you');
+  await page.goto('/inbox?c=needs_you');
   await expect(page.getByText('Quick question about the proposal', { exact: true })).toBeVisible();
 });
 
 test('learns a sender rule from a move by hand, and can forget it', async ({ page }) => {
-  await page.goto('/?c=unsorted');
+  await page.goto('/inbox?c=unsorted');
   await page.getByText('Following up: Staff PM at Acme').click();
   await page.getByLabel('Category').selectOption('recruiter');
 
@@ -34,7 +34,7 @@ test('learns a sender rule from a move by hand, and can forget it', async ({ pag
   await prompt.getByRole('button', { name: /^Always for [^ ]+@/ }).click();
   await expect(page.getByText(/will go to Recruiter; moved 1 more/)).toBeVisible();
 
-  await page.goto('/?c=recruiter');
+  await page.goto('/inbox?c=recruiter');
   await expect(page.getByText('Staff PM role at Acme (remote)')).toBeVisible();
 
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -45,7 +45,7 @@ test('learns a sender rule from a move by hand, and can forget it', async ({ pag
 });
 
 test('saves an email as an example for the model', async ({ page }) => {
-  await page.goto('/?c=unsorted');
+  await page.goto('/inbox?c=unsorted');
   await page.getByText('Quick question about the proposal').click();
   await page.getByLabel('Category').selectOption('needs_you');
   await page

@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 import '@fontsource-variable/inter';
 import './index.css';
 import { AppLayout } from './components/AppLayout';
+import { DigestPage } from './pages/DigestPage';
 import { InboxPage } from './pages/InboxPage';
 import { LoginPage } from './pages/LoginPage';
 import { ReaderPage } from './pages/ReaderPage';
@@ -23,7 +24,8 @@ createRoot(document.getElementById('root')!).render(
         <Routes>
           <Route path="login" element={<LoginPage />} />
           <Route element={<AppLayout />}>
-            <Route index element={<InboxPage />} />
+            <Route index element={<DigestPage />} />
+            <Route path="inbox" element={<InboxPage />} />
             <Route path="m/:id" element={<ReaderPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>

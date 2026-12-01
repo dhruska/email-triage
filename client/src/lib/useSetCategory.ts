@@ -5,6 +5,7 @@ import { CATEGORY_NAMES } from '@/lib/categories';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { toast } from 'sonner';
+import { refreshMail } from './useArchive';
 
 interface Move {
   ids: string[];
@@ -36,7 +37,7 @@ export function useSetCategory() {
               ids,
               fromAddress: sender,
               category,
-              onChanged: () => void queryClient.invalidateQueries({ queryKey: ['inbox'] }),
+              onChanged: () => refreshMail(queryClient),
             }),
           { duration: 15_000 },
         );
@@ -49,6 +50,6 @@ export function useSetCategory() {
       if (context?.before) queryClient.setQueryData(['inbox'], context.before);
       toast.error(error.message);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['inbox'] }),
+    onSettled: () => refreshMail(queryClient),
   });
 }

@@ -29,6 +29,22 @@ export interface Inbox {
   counts: Record<string, number>;
 }
 
+/** Why an email is on the Priority strip. */
+export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority';
+
+/** Categories the digest suggests clearing, in its order. Matches server/src/digest/digest.ts. */
+export type SuggestedCategory = 'newsletters' | 'orders' | 'receipts' | 'fyi' | 'recruiter';
+
+export interface Digest {
+  edition: { name: 'morning' | 'evening'; since: string };
+  alerts: Array<MessageSummary & { reasons: AlertReason[] }>;
+  /** Inbox mail received since the edition began, by category, with Unsorted under 'unsorted'. */
+  counts: Record<string, number>;
+  needsYou: MessageSummary[];
+  suggested: Array<{ category: SuggestedCategory; messages: MessageSummary[] }>;
+  spam: number;
+}
+
 export interface MessageContent {
   id: string;
   subject: string;
@@ -61,6 +77,14 @@ export interface Settings {
   model: string;
   confidenceThreshold: number;
   retentionMonths: number;
+  /** HH:MM in the Mac's time zone. */
+  digestMorning: string;
+  digestEvening: string;
+  alertVip: boolean;
+  alertSecurity: boolean;
+  alertBills: boolean;
+  alertPriority: boolean;
+  billDueDays: number;
   modelStatus: {
     ready: string | null;
     checkedAt: string | null;
@@ -138,4 +162,12 @@ export const api = {
   saveExample: (messageId: string) =>
     request<{ saved: boolean }>('/examples', 'POST', { messageId }),
   removeExample: (id: number) => request<{ removed: boolean }>('/examples/remove', 'POST', { id }),
+  digest: () => request<Digest>('/digest'),
+  dismissAlerts: (ids: string[]) =>
+    request<{ dismissed: number }>('/alerts/dismiss', 'POST', { ids }),
+  vipSenders: () =>
+    request<{ vipSenders: Array<{ match: string; createdAt: string }> }>('/vip-senders'),
+  addVipSender: (match: string) => request<{ moved: number }>('/vip-senders', 'POST', { match }),
+  removeVipSender: (match: string) =>
+    request<{ moved: number }>('/vip-senders/remove', 'POST', { match }),
 };

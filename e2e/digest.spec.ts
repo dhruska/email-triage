@@ -1,0 +1,117 @@
+import { expect, test } from '@playwright/test';
+import {
+  answerFor,
+  classifyNow,
+  deliver,
+  gmailLabels,
+  idOf,
+  resetMail,
+  syncNow,
+} from './support/mail';
+
+test.beforeEach(async () => {
+  await resetMail();
+  await answerFor('Claim now', 'spam', 0.95);
+  await answerFor('Quick question', 'needs_you', 0.9);
+  await classifyNow();
+});
+
+test('opens on the digest, with alerts and their reasons', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Morning|Evening) digest$/);
+  await expect(
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Digest' }),
+  ).toHaveAttribute('aria-current', 'page');
+
+  const priority = page.getByRole('region', { name: 'Priority' });
+  const alert = (subject: string) => priority.getByRole('listitem').filter({ hasText: subject });
+  await expect(alert('New sign-in to your Acme account')).toContainText('Security alert');
+  await expect(alert('Reset your password')).toContainText('Security alert');
+  await expect(alert('Your water bill is due December 5')).toContainText(/Due (tomorrow|\w{3})/);
+  await expect(alert('Dinner Saturday?')).toContainText('Priority');
+  // A code you asked for isn't an alert.
+  await expect(priority.getByText('Your verification code is 000000')).toHaveCount(0);
+});
+
+test('dismissing an alert keeps the email in the inbox', async ({ page }) => {
+  const id = await idOf('Reset your password');
+  await page.goto('/');
+  const priority = page.getByRole('region', { name: 'Priority' });
+  await priority
+    .getByRole('button', { name: 'Dismiss the alert for “Reset your password”' })
+    .click();
+  await expect(priority.getByText('Reset your password')).toHaveCount(0);
+  await expect(page.getByText('Alert dismissed. The email stays in your inbox.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Priority' })).toBeVisible();
+  await expect(page.getByText('Reset your password')).toHaveCount(0);
+  expect(await gmailLabels(id)).toContain('INBOX');
+});
+
+test('archives the suggested batch except what was unticked, with Undo', async ({ page }) => {
+  const keep = await idOf('Acme Weekly: the best of November');
+  const clear = await idOf('Acme Weekly: 5 ideas for a cozy winter');
+  await page.goto('/');
+  const batch = page.getByRole('region', { name: 'Suggested to clear' });
+  await expect(batch.getByLabel('Clear Newsletters & promos')).toBeChecked();
+  await expect(batch.getByLabel('Clear Needs you')).toHaveCount(0);
+
+  await batch.getByRole('button', { name: 'Show the emails in Newsletters & promos' }).click();
+  await batch.getByLabel('Clear “Acme Weekly: the best of November”').uncheck();
+  await expect(batch.getByText(/^\d+ of \d+$/)).toBeVisible();
+
+  const button = batch.getByRole('button', { name: /^Archive all \d+$/ });
+  const count = Number((await button.textContent())!.match(/\d+/)![0]);
+  await button.click();
+  await expect(page.getByText(`Archived ${count}`)).toBeVisible();
+  await expect(batch.getByText('Acme Weekly: 5 ideas for a cozy winter')).toHaveCount(0);
+  await expect(batch.getByLabel('Clear “Acme Weekly: the best of November”')).toBeChecked();
+  await expect(batch.getByRole('button', { name: 'Archive all 1' })).toBeVisible();
+  await expect.poll(() => gmailLabels(clear)).not.toContain('INBOX');
+  expect(await gmailLabels(keep)).toContain('INBOX');
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => gmailLabels(clear)).toContain('INBOX');
+  await expect(batch.getByText('Acme Weekly: 5 ideas for a cozy winter')).toBeVisible();
+});
+
+test('counts new mail by category, each linking to the inbox', async ({ page }) => {
+  await deliver();
+  await syncNow();
+  await page.goto('/');
+  const counts = page.getByRole('region', { name: /^New since / });
+  await counts.getByRole('link', { name: /^Newsletters & promos \d+$/ }).click();
+  await expect(page).toHaveURL(/\/inbox\?c=newsletters$/);
+  await expect(
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByText('Acme Weekly: fresh ideas #1', { exact: true })).toBeVisible();
+});
+
+test('points at mail that looks like spam rather than archiving it', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Review in the inbox' }).click();
+  await expect(page).toHaveURL(/\/inbox\?c=spam$/);
+  await expect(
+    page.getByText('You have been selected!!! Claim now', { exact: true }),
+  ).toBeVisible();
+});
+
+test('opening an email from the digest goes back to the digest', async ({ page }) => {
+  await page.goto('/');
+  await page
+    .getByRole('region', { name: 'Needs you' })
+    .getByRole('link', { name: /Quick question about the proposal/ })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Quick question about the proposal' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('old inbox links still open the inbox', async ({ page }) => {
+  await page.goto('/?c=bills');
+  await expect(page).toHaveURL(/\/inbox\?c=bills$/);
+});

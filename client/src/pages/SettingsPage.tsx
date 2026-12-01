@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CATEGORY_NAMES } from '@/lib/categories';
 import { timeAgo } from '@/lib/time';
+import { refreshMail } from '@/lib/useArchive';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, X } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -33,7 +34,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
     mutationFn: api.saveSettings,
     onSuccess: (saved) => {
       queryClient.setQueryData(['settings'], saved);
-      void queryClient.invalidateQueries({ queryKey: ['inbox'] });
+      refreshMail(queryClient);
       toast('Settings saved');
     },
   });
@@ -148,7 +149,7 @@ function Learned() {
   const learned = useQuery({ queryKey: ['learned'], queryFn: api.learned });
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['learned'] });
-    void queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    refreshMail(queryClient);
   };
   const removeRule = useMutation({
     mutationFn: api.removeSenderRule,

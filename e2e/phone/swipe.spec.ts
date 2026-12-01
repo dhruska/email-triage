@@ -20,7 +20,7 @@ async function swipe(row: Locator, distance: number) {
 
 test('swiping an email far enough archives it, and a short swipe doesn’t', async ({ page }) => {
   const id = await idOf('Your weekly digest');
-  await page.goto('/');
+  await page.goto('/inbox');
   const row = page.getByTestId('message-row').filter({ hasText: 'Your weekly digest' });
 
   await swipe(row, -60);
@@ -33,7 +33,7 @@ test('swiping an email far enough archives it, and a short swipe doesn’t', asy
 });
 
 test('fits a phone screen without sideways scrolling', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/inbox');
   await expect(page.getByRole('region', { name: 'Security' })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

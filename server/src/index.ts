@@ -19,10 +19,13 @@ const APP_UNITS_PER_MINUTE = 900;
 
 const { db } = createDb(getDatabaseUrl());
 const host = getHost();
-// A whole minute's units can go at once, so opening several emails in a row never waits. If that
-// briefly overlaps the worker's use, Gmail's rate-limit errors are retried with backoff.
-const limiter = createRateLimiter(APP_UNITS_PER_MINUTE, undefined, APP_UNITS_PER_MINUTE);
 const fakeGmailUrl = getFakeGmailUrl();
+// A whole minute's units can go at once, so opening several emails in a row never waits. If that
+// briefly overlaps the worker's use, Gmail's rate-limit errors are retried with backoff. The fake
+// Gmail has no quota, so browser tests can open as many emails a minute as they like.
+const limiter = fakeGmailUrl
+  ? undefined
+  : createRateLimiter(APP_UNITS_PER_MINUTE, undefined, APP_UNITS_PER_MINUTE);
 const gmail = lazyGmail(() =>
   connectGmail({ keychain: createKeychain(), limiter, fakeGmailUrl, warn: console.warn }),
 );

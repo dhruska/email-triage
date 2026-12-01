@@ -6,7 +6,7 @@ test.beforeEach(async () => {
 });
 
 test('groups the inbox by category, with counts, and filters it', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/inbox');
   const security = page.getByRole('region', { name: 'Security' });
   await expect(security.getByRole('heading')).toHaveText('Security 3');
   await expect(
@@ -27,7 +27,7 @@ test('groups the inbox by category, with counts, and filters it', async ({ page 
 
 test('archives one email in Gmail, and Undo puts it back', async ({ page }) => {
   const id = await idOf('Ends tonight: 30% off everything');
-  await page.goto('/');
+  await page.goto('/inbox');
   await page.getByTestId('message-row').filter({ hasText: 'Ends tonight' }).hover();
   await page.getByRole('button', { name: 'Archive “Ends tonight: 30% off everything”' }).click();
 
@@ -41,7 +41,7 @@ test('archives one email in Gmail, and Undo puts it back', async ({ page }) => {
 });
 
 test('selects several emails, or a whole group, and archives them together', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/inbox');
   await page.getByRole('checkbox', { name: 'Select all in Security' }).check();
   await page.getByRole('checkbox', { name: 'Select “Dinner Saturday?”' }).check();
   const toolbar = page.getByRole('toolbar', { name: 'Selected mail' });
@@ -58,7 +58,7 @@ test('selects several emails, or a whole group, and archives them together', asy
 });
 
 test('moves mail to a category by hand', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/inbox');
   await page.getByRole('checkbox', { name: 'Select “Staff PM role at Acme (remote)”' }).check();
   await page.getByRole('combobox', { name: 'Move to' }).selectOption('Recruiter');
   await expect(page.getByText('Moved to Recruiter')).toBeVisible();
@@ -68,7 +68,7 @@ test('moves mail to a category by hand', async ({ page }) => {
 });
 
 test('shows new mail after the next sync', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/inbox');
   await expect(page.getByText(/^Synced /)).toBeVisible();
   await deliver({
     from: 'Sam Rivera <sam.rivera@example.org>',

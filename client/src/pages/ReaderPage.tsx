@@ -8,12 +8,15 @@ import { useSetCategory } from '@/lib/useSetCategory';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, ImageOff, Paperclip } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 
 /** One email, fetched live from Gmail. Opening it marks it read there. */
 export function ReaderPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Back to the digest or inbox it was opened from; to the inbox when opened from a link.
+  const goBack = () => (location.key === 'default' ? navigate('/inbox') : navigate(-1));
   const queryClient = useQueryClient();
   const [loadImages, setLoadImages] = useState(false);
   const archive = useArchive();
@@ -26,7 +29,9 @@ export function ReaderPage() {
     gcTime: 0,
     staleTime: Infinity,
   });
-  const summary = queryClient.getQueryData<Inbox>(['inbox'])?.messages.find((m) => m.id === id);
+  // The inbox list knows the category; load it if the email was opened from the digest.
+  const inbox = useQuery({ queryKey: ['inbox'], queryFn: api.inbox });
+  const summary = inbox.data?.messages.find((m) => m.id === id);
 
   // Opening it marked it read in Gmail; show that in the inbox too.
   useEffect(() => {
@@ -47,10 +52,8 @@ export function ReaderPage() {
   return (
     <main className="flex flex-1 flex-col">
       <div className="flex items-center gap-2 border-b bg-card px-2 py-1.5">
-        <Button variant="ghost" size="icon-sm" asChild>
-          <Link to="/" aria-label="Back to inbox">
-            <ArrowLeft />
-          </Link>
+        <Button variant="ghost" size="icon-sm" aria-label="Back" title="Back" onClick={goBack}>
+          <ArrowLeft />
         </Button>
         {summary && (
           <MoveToSelect
@@ -66,7 +69,7 @@ export function ReaderPage() {
           className={summary ? '' : 'ml-auto'}
           onClick={() => {
             archive.mutate([id]);
-            navigate('/');
+            goBack();
           }}
         >
           <Archive /> Archive
