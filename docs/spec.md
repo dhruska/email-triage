@@ -1,0 +1,216 @@
+# Email Triage — Spec
+
+A private, self-hosted companion to Gmail. It runs on an always-on Mac at home and is reached from your phone and laptop over Tailscale. It sorts incoming mail with rules and a local LLM, builds a morning and evening digest, turns unsubscribing into a one-tap decision, keeps a log of recruiter outreach, and can send receipts to a budgeting app. Email content goes only to Google, which already has it.
+
+## Goals
+
+- Triage from phone or laptop: read, categorize, archive and bulk-archive
+- A morning and evening digest with suggestions for what to clear
+- One-tap unsubscribe from senders you approve
+- A passive recruiter log, with alerts for roles that match your criteria
+- Receipts captured for an optional budgeting-app integration
+
+## Non-goals
+
+- Sending or composing mail
+- Replacing Gmail: the Gmail app keeps working, and everything this app does shows up there as labels and archives
+- Deleting mail: the app only labels and archives
+- Other mail providers: Gmail only, one account per install
+
+## Principles
+
+- **Suggest, don't act.** The app labels mail on its own, but every archive is a suggestion you confirm, one at a time or as a batch. Unsubscribing always needs your tap. Nothing is ever deleted.
+- **Local only.** Classification runs on a local model. No email text goes to a cloud AI service.
+- **Store as little as possible.** Full message text is read to classify, then discarded, and fetched live from Gmail when you open an email.
+
+## Architecture
+
+| Layer | Choice |
+| --- | --- |
+| Client | React, Vite, TanStack Query, React Router, Tailwind, shadcn/ui; installable to a phone's home screen |
+| Server | Node, Fastify, Drizzle |
+| Worker | A separate Node process for sync and classification, so a slow model never blocks the UI |
+| Database | Postgres 17, with its own database and user |
+| Model | Ollama, listening on localhost only |
+| Service | launchd: starts at login, restarts if it stops |
+| Access | Tailscale Services, at an address such as `mail.your-tailnet.ts.net` |
+| Sign-in | A single password, set from the command line |
+
+```
+Phone / laptop ──(Tailscale)──> Web app ──> Gmail API (read live, archive, label)
+                                   │
+                                Postgres <── Worker <──> Gmail API (sync every minute)
+                                               │
+                                               ├──> Ollama (local model)
+                                               └──> Budgeting app webhook (optional)
+```
+
+The web app and the worker are separate processes. Only the worker talks to the model.
+
+## Gmail integration
+
+Use the Gmail API with the `gmail.modify` scope. It can read, label and archive but can't permanently delete. It technically allows sending, so the app simply has no code that sends.
+
+- **Sign-in:** Each user creates their own Google Cloud project with an OAuth desktop client and signs in once on the Mac. The refresh token is stored in the macOS Keychain.
+- **Token expiry:** Projects left in "Testing" status get refresh tokens that expire after 7 days. Publish the project as an unverified personal-use app to avoid weekly sign-ins. If that doesn't hold up, fall back to IMAP with an app password.
+- **Sync:** Every minute, poll `users.history.list` from the last saved `historyId`. If the history has a gap, fall back to a full inbox list. No Pub/Sub needed.
+- **Backfill:** On first run, classify everything in the inbox. Separately, scan only the headers (`format=metadata`) of the last 90 days to count mail per sender for the unsubscribe queue.
+- **Shows up in Gmail:** Each category becomes a Gmail label under one parent (`Triage/Recruiter` and so on). Archiving removes the `INBOX` label. Changes made in Gmail come back in the next sync.
+- **Reading:** Opening an email fetches the full message from Gmail and shows it in a sandboxed frame. Remote images are blocked by default to stop tracking pixels.
+
+### Quota and cost
+
+Free. Every Google Cloud project starts on the Standard Tier, which costs nothing and has published limits. Don't enroll in the paid Scaled Tier, and no billing account is needed. The limit that matters is 6,000 quota units per user per minute.
+
+| Call | Units | Typical use |
+| --- | --- | --- |
+| `history.list` | 2 | Check for new mail once a minute |
+| `messages.get` (full) | 60 | Classify a new email, or open one to read |
+| `messages.get` (metadata) | 20 | 90-day header scan |
+| `messages.modify` | 5 | Archive or label one email |
+
+Day-to-day use stays far under the limit. The first backfill doesn't: 5,000 inbox emails is about 300,000 units. The worker therefore:
+
+- runs a rate limiter capped at about 5,000 units a minute, leaving room for the web app's live reads (about 80 full fetches a minute)
+- backs off exponentially and retries on HTTP 429
+- shows backfill progress in the UI
+
+See [Gmail API usage limits](https://developers.google.com/workspace/gmail/api/reference/quota).
+
+## Classification
+
+Each email gets one category plus a few flags. Rules sort what they can, and the local model handles the rest.
+
+| Category | What lands there | Default action |
+| --- | --- | --- |
+| Needs you | VIP senders, real people writing to you, school and family logistics | Stays in inbox |
+| Bills & statements | Bills, statements, autopay notices | Stays in inbox |
+| Security | Sign-in alerts, password resets, 2FA codes | Stays in inbox; alert if unexpected |
+| Recruiter | Outreach about jobs | Logged, then suggested for archive |
+| Receipts | Purchase and payment confirmations | Logged, then suggested for archive |
+| Orders & shipping | Order updates and tracking | Suggested for archive |
+| Newsletters & promos | Bulk mail with a `List-Unsubscribe` header | Suggested for archive; counts toward the unsubscribe queue |
+| FYI | Other automated notifications | Suggested for archive |
+| Spam | Junk that got past Gmail's filter | Suggested for Gmail spam |
+
+**Flags:** `priority`, `deadline` (with the date) and `amount` (with the value).
+
+**Pipeline**
+
+1. **Rules:** the user's VIP list, sender rules they've taught it, the `List-Unsubscribe` header, and known receipt senders. A confident rule match skips the model.
+2. **Local model:** everything else. Its input is the sender, subject, date and plain-text body, with quoted replies and signatures removed, cut to about 4,000 characters. Its output is JSON that has to match a schema (Ollama's structured output).
+3. **Low confidence:** under 0.7, the email goes to an Unsorted list to be labeled by hand.
+4. **Learning:** when the user changes a category, the app offers "always for this sender" (a rule) or saves the email as a prompt example. Learned examples are stored in the database, never in the repo.
+
+```json
+{
+  "category": "recruiter",
+  "confidence": 0.92,
+  "summary": "Acme recruiter asking about a Staff PM role, remote.",
+  "flags": { "priority": false, "deadline": null, "amount": null },
+  "recruiter": { "company": "Acme", "role": "Staff PM", "level": "Staff", "pay": null, "location": null, "remote": true }
+}
+```
+
+**Default model:** Qwen3.6 35B in Ollama (`qwen3.6:35b`). The model is a setting, so users can swap in another one, such as Hermes 4.3. Recommended: an Apple silicon Mac with 32 GB of memory or more.
+
+## Screens
+
+| Screen | What it does |
+| --- | --- |
+| Digest (home) | A Priority strip, counts by category since the last digest, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Morning and evening editions at configurable times |
+| Inbox | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read |
+| Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze |
+| Recruiter log | Company, role, level, pay, location, remote-friendly or not, and date; filterable, each row linking to its email |
+| Receipts | Merchant, amount, date and status (pending, sent, skipped) |
+| Settings | VIP senders, sender rules, alert rules, recruiter criteria, digest times, model, retention |
+
+## Unsubscribe flow
+
+Senders are ranked by how much they sent in the last 90 days and how much of it was never read. Nothing is unsubscribed without a tap.
+
+1. A sender appears in the queue with its volume, the share left unread, and a sample subject line.
+2. The user taps Unsubscribe, Keep or Snooze.
+3. If the email has `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), the server sends the one-click request itself.
+4. If it only offers a `mailto:` address or a web link, the app shows it for the user to open, since the app never sends mail.
+5. Either way, anything else from that sender is suggested for archive in the next digest.
+6. If mail keeps arriving 10 days later, the sender is marked as ignoring unsubscribes.
+
+Spam never goes in the queue, because unsubscribing from real spam confirms the address is live. It goes to Gmail's spam folder instead.
+
+## Priority alerts
+
+Alerts appear in the Priority strip at the top of the Digest. All rules are edited in Settings.
+
+| Trigger | Rule |
+| --- | --- |
+| VIP sender | Any sender on the VIP list (empty by default) |
+| Security alert | A new sign-in or password reset |
+| Bill due soon | A due date within 3 days |
+| Recruiter match | Meets the recruiter criteria: `{ minPay, locations[], remoteOk }`. No criteria are set by default. Outreach that doesn't state pay gets no alert, but stays in the log with pay marked unknown |
+| Model marks priority | A real person with a deadline or a direct question |
+
+## Budgeting-app integration (optional)
+
+Receipts can be sent to a budgeting app as suggested transactions. It's off unless a webhook URL and API key are set in `.env`. [Pretty Penny](https://github.com/dhruska/pretty-penny) is the first supported target.
+
+- **Payload:** date, payee, amount, memo, a link to the source email, and the Gmail message ID so the same email is never sent twice.
+- **Parsers:** dedicated parsers for common senders (Amazon, Venmo) so money amounts come out exact with no LLM involved. For other receipts the local model extracts the details, and those always need approval.
+- **Auto-send:** can be turned on per parser once it proves accurate.
+
+## Data, privacy and security
+
+| Data | Stored? |
+| --- | --- |
+| Headers (from, to, subject, date, list headers) | Yes |
+| Gmail's snippet | Yes |
+| Full body | No: read to classify, then discarded; fetched live when you open the email |
+| Summary, category, flags | Yes |
+| Extracted details (company, role, amount) | Yes |
+| Attachments | No |
+| Gmail refresh token | Only in the macOS Keychain |
+
+- Ollama listens on localhost only, and nothing calls a cloud model.
+- The app is reachable only on the tailnet, and only after signing in.
+- Its Postgres user can read only its own database.
+- Backups hold the same trimmed-down data and nothing more.
+- Logs never include message text.
+- FileVault should be on, so a stolen Mac doesn't expose the database.
+- Summaries of archived mail are dropped after 12 months by default (configurable). Sender counts and the recruiter and receipt logs are kept.
+
+## Contributing: keep personal data out
+
+This is a public repo. Code and generic defaults go here. Anything about a specific person stays on their own machine.
+
+- **Settings live in the database.** Never hard-code a person's senders, criteria or schedule. Add a setting with a neutral default instead.
+- **No real email in the repo.** Test fixtures, prompt examples and screenshots use made-up mail only (`example.com`, Acme). CI fails if a fixture contains any other email domain.
+- **Local data lives outside the repo,** in `~/Library/Application Support/Email Triage/`: labeled test sets, learned examples, logs, dumps and backups.
+- **Credentials are never committed.** `.env` and the OAuth client file are gitignored. `.env.example` ships with dummy values.
+- **Scan before you commit.** The repo runs gitleaks as a pre-commit hook. Contributors can add their own personal terms to a gitignored blocklist.
+
+## Development setup
+
+Develop on one machine, and run the app on an always-on Mac. Real mail only ever touches the always-on Mac.
+
+| | Development machine | Always-on Mac |
+| --- | --- | --- |
+| Gmail account | A test Gmail account | Your real account |
+| Postgres | Local dev database | Production database |
+| Model | A smaller model in Ollama, or the always-on Mac's Ollama over Tailscale while testing | The default model, localhost only |
+| Deploy | Commit and push | `git pull` and the update script, over Tailscale SSH |
+
+- **Google Cloud:** one project, owned by the account you'll keep long term. Add both Gmail addresses as test users on the OAuth consent screen.
+- **OAuth client file:** `~/Library/Application Support/Email Triage/client_secret.json` on each machine, never in the repo.
+- **Agent context:** `CLAUDE.md` points to this spec for feature work and repeats the "keep personal data out" rules.
+
+## Milestones
+
+1. **Gmail sign-in:** OAuth, Keychain storage, and confirming the token stays valid past 7 days. Fall back to IMAP if it doesn't.
+2. **Rules-only triage:** sync with the rate limiter and 429 backoff, the first-run backfill with progress shown in the UI, rule-based categories, the inbox view, reading, archiving and bulk-archiving. Also what's needed to use it from a phone: the password sign-in, the launchd service, the Tailscale address, update and status scripts, backups, the installable home-screen app, and CI.
+3. **Local model:** Ollama, model-based sorting, Gmail labels, the Unsorted list, learning from corrections, and dropping summaries of archived mail after the retention period.
+4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for rules.
+5. **Unsubscribe queue:** the 90-day header scan, one-click unsubscribe, and the follow-up check.
+6. **Recruiter log:** extracted details, filters, and criteria-based alerts.
+7. **Budgeting-app integration:** the webhook, the Amazon and Venmo parsers, and the Receipts screen.
+8. **Push notifications** for Priority alerts.
+9. **Auto-send** for trusted receipt parsers.
