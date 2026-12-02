@@ -10,13 +10,29 @@ Decide this first, because Google doesn't let you change it later.
 
 | Type         | Who can sign in                                  | Sign-in lasts                                                                                             |
 | ------------ | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| **External** | Any account you add as a test user, up to 100    | 7 days while the project is in **Testing**. Longer once you publish it, after an "unverified app" warning |
 | **Personal** | Only the Google account that created the project | No 7-day limit and no unverified-app warning                                                              |
+| **External** | Any account you add as a test user, up to 100    | 7 days while the project is in **Testing**. Longer once you publish it, after an "unverified app" warning |
 
-- **External** lets one project serve both your real Gmail account and a test account. It's what these steps describe.
-- **Personal** is simpler if each Gmail account gets its own project, such as one for the test account on your development machine and one for your real account on the always-on Mac. Google describes it in [Manage app audience](https://support.google.com/cloud/answer/15549945). With a Personal project, skip the test-user and publishing steps.
+- **Personal** suits one Gmail account per project, such as your real account on the always-on Mac. It isn't one of the choices on the consent screen's **Audience** step, which offers only Internal and External; Google sets it up from its own page. Follow [Personal setup](#personal-setup) below instead of steps 1 to 5.
+- **External** lets one project serve several accounts, such as your real one and a test one. Steps 1 to 5 describe it.
+- **Internal** is only for Google Workspace organizations, so it isn't available to a regular Gmail account.
 
-Either way, use the Google account you'll keep long term to own the project.
+Google describes the types in [Manage app audience](https://support.google.com/cloud/answer/15549945). Either way, sign in to the console with the Google account that will use Email Triage, and that you'll keep long term.
+
+## Personal setup
+
+Google's [quick setup for personal use](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding) creates the project and its OAuth client in one go.
+
+1. Signed in as the Gmail account Email Triage will read, open the [Personal mode onboarding page](https://console.cloud.google.com/auth/overview/personal).
+2. If you have no Personal project yet, Google creates one when you continue (named `personal-mode-app` unless you change it).
+3. For **Application type**, choose **Desktop app**.
+4. Accept the terms and choose **Continue**.
+5. In **OAuth client created**, choose **Download JSON**. Google won't show the full client secret again after you close this.
+6. Select the new project in the project picker at the top of the console, then turn on the Gmail API as in [step 2](#2-turn-on-the-gmail-api).
+7. Move the file into place as in [step 4](#4-create-the-desktop-oauth-client), item 4.
+8. Skip the consent screen, test users and publishing, and [sign in](#6-sign-in).
+
+Google's pages don't say whether Personal projects accept Gmail's restricted scopes such as `gmail.modify`; that's checked at your first sign-in. If Google refuses Gmail access, add the scope under **Data Access** as in step 3 and sign in again. If it still refuses, use an External project instead.
 
 ## 1. Create the project
 
@@ -39,7 +55,7 @@ This is the page Google shows when you sign in. It's under **Google Auth Platfor
 
 1. Open **Google Auth Platform**. If it says it isn't configured yet, choose **Get started**.
 2. **App information:** enter `Email Triage` as the app name and choose your address as the user support email.
-3. **Audience:** choose **External** (or **Personal**; see the start of this guide).
+3. **Audience:** choose **External**.
 4. **Contact information:** enter your email address.
 5. Agree to the Google API Services User Data Policy and choose **Create**.
 
