@@ -32,3 +32,6 @@ e2e/.auth/
 
 # TypeScript incremental build state
 *.tsbuildinfo
+
+# Claude Code settings for this machine only
+.claude/settings.local.json
