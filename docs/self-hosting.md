@@ -69,6 +69,8 @@ Email Triage runs as you, in your login session, because the worker reads the Gm
 
    To use another model, download it and choose it in the app's **Settings**. Cloud models, whose names end in `cloud`, aren't accepted.
 
+   The model takes memory only while it's sorting: Ollama loads it when mail arrives and frees the memory about a minute after the last email is sorted. On a Mac with less than 32 GB, choose a smaller model such as `qwen3:14b` (about 9 GB).
+
 ## 3. Get the code
 
 ```sh

@@ -94,6 +94,7 @@ describe('classify', () => {
         exampleSubjects: [],
         format: JSON_SCHEMA,
         think: false,
+        keepAlive: '1m',
         options: { temperature: 0, num_ctx: 8192 },
       },
     ]);

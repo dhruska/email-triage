@@ -28,6 +28,7 @@ export interface FakeChatRequest {
   exampleSubjects: string[];
   format: unknown;
   think: unknown;
+  keepAlive: unknown;
   options: unknown;
 }
 
@@ -198,6 +199,7 @@ export class FakeOllama {
         exampleSubjects: [...system.matchAll(/\| Subject: (.*?) \| Preview:/g)].map((m) => m[1]!),
         format: request.format,
         think: request.think,
+        keepAlive: request.keep_alive,
         options: request.options,
       });
       const override = [...this.answers].find(([key]) => subject.includes(key))?.[1];

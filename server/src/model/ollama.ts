@@ -134,8 +134,9 @@ export function createModelClient(options: ModelClientOptions): ModelClient {
       stream: false,
       // Thinking makes each email several times slower and isn't needed to sort mail.
       ...(model.thinking ? { think: false } : {}),
-      // Kept loaded between emails, so a backlog doesn't reload the model every time.
-      keep_alive: '30m',
+      // Stays loaded just past the next sync, so mail arriving together shares one load, then
+      // Ollama frees its memory. Mail usually comes one email at a time, minutes apart.
+      keep_alive: '1m',
       options: { temperature: 0, num_ctx: 8192 },
     });
 
