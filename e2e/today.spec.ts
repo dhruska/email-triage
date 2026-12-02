@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { answerFor, classifyNow, gmailLabels, idOf, resetMail } from './support/mail';
+import {
+  answerFor,
+  classifyNow,
+  deliver,
+  gmailLabels,
+  idOf,
+  resetMail,
+  syncNow,
+} from './support/mail';
 
 test.beforeEach(async () => {
   await resetMail();
@@ -87,6 +95,33 @@ test('opening an email from Today goes back to Today', async ({ page }) => {
     page.getByRole('heading', { name: 'Quick question about the proposal' }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('shows new alerts once mail is sorted, without leaving the page', async ({ page }) => {
+  await page.goto('/');
+  const priority = page.getByRole('region', { name: 'Priority' });
+  await expect(priority).toBeVisible();
+
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const due = [
+    tomorrow.getFullYear(),
+    String(tomorrow.getMonth() + 1).padStart(2, '0'),
+    String(tomorrow.getDate()).padStart(2, '0'),
+  ].join('-');
+  await deliver({
+    from: 'Power Co <billing@power.example.com>',
+    subject: 'Your electric bill',
+    text: `Amount due: $80.00, due by ${due}.`,
+    receivedAt: new Date().toISOString(),
+  });
+  await syncNow();
+  await classifyNow();
+  // The page checks the sync status every 15 seconds when nothing is waiting; without the
+  // refresh it would wait for its own once-a-minute check.
+  await expect(
+    priority.getByRole('listitem').filter({ hasText: 'Your electric bill' }),
+  ).toContainText('Due tomorrow', { timeout: 25_000 });
   await expect(page).toHaveURL(/\/$/);
 });
 

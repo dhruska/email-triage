@@ -1,7 +1,9 @@
 import { api } from '@/api';
 import { timeAgo } from '@/lib/time';
-import { useQuery } from '@tanstack/react-query';
+import { refreshMail } from '@/lib/useArchive';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, RefreshCw, Sparkles } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 
 /** What the problem codes mean for someone looking at the app on their phone. */
 function problemHelp(code: string): string | null {
@@ -27,6 +29,7 @@ function problemHelp(code: string): string | null {
 
 /** First-sync progress, sorting progress, when sync last ran, and problems with Gmail or the model. */
 export function StatusStrip() {
+  const queryClient = useQueryClient();
   const status = useQuery({
     queryKey: ['sync'],
     queryFn: api.syncStatus,
@@ -37,6 +40,19 @@ export function StatusStrip() {
     },
   });
   const data = status.data;
+
+  // When a sync brings in mail or the model sorts some, refresh Today and the Inbox, so alerts and
+  // categories show up without leaving the page. Skipped while archiving or moving mail, which
+  // refreshes them itself when it's done.
+  const progress = data ? `${data.lastSyncedAt}|${data.backfill.done}|${data.model.waiting}` : null;
+  const lastProgress = useRef(progress);
+  useEffect(() => {
+    if (progress === null || progress === lastProgress.current) return;
+    const first = lastProgress.current === null;
+    lastProgress.current = progress;
+    if (!first && queryClient.isMutating() === 0) refreshMail(queryClient);
+  }, [progress, queryClient]);
+
   if (!data) return null;
 
   const problems = [data.problem, data.model.problem].filter((p) => p !== null);
