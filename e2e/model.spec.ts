@@ -28,3 +28,15 @@ test('says when the local model isn’t running', async ({ page }) => {
   await page.reload();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+test('says when the chosen model isn’t downloaded, and how to choose another', async ({ page }) => {
+  await page.goto('/settings');
+  await page.getByLabel('Ollama model').fill('qwen3:8b');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByText('Settings saved')).toBeVisible();
+
+  await classifyNow();
+  await page.goto('/inbox');
+  await expect(page.getByRole('alert')).toContainText('The model qwen3:8b isn’t downloaded');
+  await expect(page.getByRole('alert')).toContainText('choose a model you’ve already downloaded');
+});

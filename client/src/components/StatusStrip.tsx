@@ -19,6 +19,8 @@ function problemHelp(code: string): string | null {
     case 'MODEL_TIMEOUT':
     case 'MODEL_ERROR':
       return 'New mail keeps its rule category, or waits in Unsorted, until the model is back.';
+    case 'MODEL_MISSING':
+      return 'Or choose a model you’ve already downloaded in Settings.';
     case 'MODEL_CLOUD':
     case 'MODEL_UNSUITABLE':
       return 'Choose another model in Settings.';
