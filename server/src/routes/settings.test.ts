@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { createDb } from '../db/client.js';
-import { messages } from '../db/schema.js';
+import { messages, settings } from '../db/schema.js';
 import { getTestDatabaseUrl } from '../env.js';
 import { updateSyncState } from '../sync/store.js';
 import { resetDb } from '../test/reset-db.js';
@@ -27,8 +27,6 @@ describe('settings', () => {
       model: 'qwen3.6:35b',
       confidenceThreshold: 0.7,
       retentionMonths: 12,
-      digestMorning: '07:00',
-      digestEvening: '18:00',
       alertVip: true,
       alertSecurity: true,
       alertBills: true,
@@ -69,19 +67,9 @@ describe('settings', () => {
     );
   });
 
-  it('saves the digest times and alert switches', async () => {
-    const response = await save({
-      digestMorning: '06:30',
-      digestEvening: '20:00',
-      alertBills: false,
-      billDueDays: 5,
-    });
-    expect(response.json()).toMatchObject({
-      digestMorning: '06:30',
-      digestEvening: '20:00',
-      alertBills: false,
-      billDueDays: 5,
-    });
+  it('saves the alert switches', async () => {
+    const response = await save({ alertBills: false, billDueDays: 5 });
+    expect(response.json()).toMatchObject({ alertBills: false, billDueDays: 5 });
   });
 
   it('saves the recruiter criteria, tidying the places', async () => {
@@ -100,15 +88,21 @@ describe('settings', () => {
     expect((await save({ recruiterMinPay: null })).json().recruiterMinPay).toBeNull();
   });
 
-  it('refuses an evening digest earlier than the morning one', async () => {
-    const response = await save({ digestEvening: '06:00' });
+  it('refuses quiet hours that start and end together, but saves both changed at once', async () => {
+    const response = await save({ quietStart: '07:00' });
     expect(response.statusCode).toBe(400);
-    expect(response.json().message).toMatch(/morning digest has to come before/);
-    await save({ digestMorning: '05:00', digestEvening: '06:00' });
+    expect(response.json().message).toMatch(/different times/);
+    await save({ quietStart: '07:00', quietEnd: '08:00' });
     expect((await app.inject({ method: 'GET', url: '/api/settings' })).json()).toMatchObject({
-      digestMorning: '05:00',
-      digestEvening: '06:00',
+      quietStart: '07:00',
+      quietEnd: '08:00',
     });
+  });
+
+  it('ignores the digest times, which no longer exist', async () => {
+    const response = await save({ digestMorning: '06:30', alertBills: false });
+    expect(response.json()).not.toHaveProperty('digestMorning');
+    expect(await db.select().from(settings)).toEqual([{ key: 'alert_bills', value: 'false' }]);
   });
 
   it('sorts stored mail again when the threshold changes', async () => {

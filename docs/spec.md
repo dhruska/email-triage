@@ -1,11 +1,11 @@
 # Email Triage — Spec
 
-A private, self-hosted companion to Gmail. It runs on an always-on Mac at home and is reached from your phone and laptop over Tailscale. It sorts incoming mail with rules and a local LLM, builds a morning and evening digest, turns unsubscribing into a one-tap decision, keeps a log of recruiter outreach, and can send receipts to a budgeting app. Email content goes only to Google, which already has it.
+A private, self-hosted companion to Gmail. It runs on an always-on Mac at home and is reached from your phone and laptop over Tailscale. It sorts incoming mail with rules and a local LLM, shows what needs you today with suggestions for what to clear, turns unsubscribing into a one-tap decision, keeps a log of recruiter outreach, and can send receipts to a budgeting app. Email content goes only to Google, which already has it.
 
 ## Goals
 
 - Triage from phone or laptop: read, categorize, archive and bulk-archive
-- A morning and evening digest with suggestions for what to clear
+- A Today page: what needs you now, with suggestions for what to clear
 - One-tap unsubscribe from senders you approve
 - A passive recruiter log, with alerts for roles that match your criteria
 - Receipts captured for an optional budgeting-app integration
@@ -91,7 +91,7 @@ Each email gets one category plus a few flags. Rules sort what they can, and the
 | Orders & shipping    | Order updates and tracking                                           | Suggested for archive                                      |
 | Newsletters & promos | Bulk mail with a `List-Unsubscribe` header                           | Suggested for archive; counts toward the unsubscribe queue |
 | FYI                  | Other automated notifications                                        | Suggested for archive                                      |
-| Spam                 | Junk that got past Gmail's filter                                    | Pointed out in the digest, to mark as spam in Gmail        |
+| Spam                 | Junk that got past Gmail's filter                                    | Pointed out on Today, to mark as spam in Gmail             |
 
 **Flags:** `priority`, `deadline` (with the date) and `amount` (with the value).
 
@@ -125,14 +125,14 @@ The model never triggers an action, so an email that tries to talk it into a cat
 
 ## Screens
 
-| Screen            | What it does                                                                                                                                                                                                                                                                                 |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Digest (home)     | A Priority strip, counts by category since the last digest, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Morning and evening editions at configurable times. Worked out live from inbox mail whenever it's opened; nothing is saved |
-| Inbox             | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read                                                                                                                                                                         |
-| Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                                   |
-| Recruiter log     | Every Recruiter email, archived ones too, one row per conversation: company, role, level, pay, location, remote or not, and date. Filterable, each row linking to its email, with details correctable by hand. Not a tab: it opens from the Inbox's Recruiter category and from Settings     |
-| Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                                   |
-| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, digest times, model, retention                                                                                                                                                                                                   |
+| Screen            | What it does                                                                                                                                                                                                                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Today (home)      | A Priority strip, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Worked out live from inbox mail whenever it's opened; nothing is saved. New mail shows in the Inbox as it's sorted                                               |
+| Inbox             | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read                                                                                                                                                                     |
+| Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                               |
+| Recruiter log     | Every Recruiter email, archived ones too, one row per conversation: company, role, level, pay, location, remote or not, and date. Filterable, each row linking to its email, with details correctable by hand. Not a tab: it opens from the Inbox's Recruiter category and from Settings |
+| Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                               |
+| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, notifications, model, retention                                                                                                                                                                                              |
 
 ## Unsubscribe flow
 
@@ -142,15 +142,15 @@ The queue is built from mail the app already stores: everything that has been in
 2. The user taps Unsubscribe, Keep or Snooze.
 3. If the email has `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058), the server sends the one-click request itself, but only after reading the email's headers live and finding Gmail's own DKIM result says the sender signed both unsubscribe headers. The request goes only over HTTPS, only to public internet addresses (never this Mac, the home network or Tailscale), to the address that was checked, without following redirects. Otherwise the link is shown instead.
 4. If it only offers a `mailto:` address or a web link, the app shows it for the user to open, since the app never sends mail.
-5. Either way, unsubscribing archives that sender's mail in the inbox (with Undo), and anything else from them is suggested for archive in the digest.
-6. If mail keeps arriving 10 days later, the sender is marked as ignoring unsubscribes. The app suggests blocking them in Gmail, and offers a sender rule so their mail lands in the digest's batch.
+5. Either way, unsubscribing archives that sender's mail in the inbox (with Undo), and anything else from them is suggested for archive on Today.
+6. If mail keeps arriving 10 days later, the sender is marked as ignoring unsubscribes. The app suggests blocking them in Gmail, and offers a sender rule so their mail lands in Today's batch to clear.
 7. Keep hides a sender for good; Snooze hides it for 30 days. Both can be undone.
 
 Spam never goes in the queue, because unsubscribing from real spam confirms the address is live. Mark it as spam in Gmail instead.
 
 ## Priority alerts
 
-Alerts appear in the Priority strip at the top of the Digest. Each kind can be turned off in Settings. An alert lasts until the email leaves the inbox or is dismissed; reading it doesn't clear it.
+Alerts appear in the Priority strip at the top of Today. Each kind can be turned off in Settings. An alert lasts until the email leaves the inbox or is dismissed; reading it doesn't clear it.
 
 **Push notifications.** Each new alert can also reach a phone or computer that turned notifications on in Settings, once per email, within a minute or two. They use standard Web Push through the device's own push service (Apple's for an iPhone, with the app on the Home Screen): no account or third-party relay, and the content is encrypted so only the device can read it. The push service sees only that a small encrypted message went to the device, and when. A notification says why and who from, such as "VIP · Jordan Lee," never the subject or any email text, since it can show on a locked screen. More than two new alerts at once arrive as one notification. Each kind can be turned off for notifications alone, and optional quiet hours hold alerts until they end. Signing out of a device turns its notifications off.
 
@@ -224,7 +224,7 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 1. **Gmail sign-in:** OAuth, Keychain storage, and confirming the token stays valid past 7 days. Fall back to IMAP if it doesn't.
 2. **Rules-only triage:** sync with the rate limiter and 429 backoff, the first-run backfill with progress shown in the UI, rule-based categories, the inbox view, reading, archiving and bulk-archiving. Also what's needed to use it from a phone: the password sign-in, the launchd service, the Tailscale address, update and status scripts, backups, the installable home-screen app, and CI.
 3. **Local model:** Ollama, model-based sorting, the Unsorted list, learning from corrections, settings for the model and retention, and clearing summaries and snippets of archived mail after the retention period.
-4. **Digest and alerts:** the morning and evening digest, the Priority strip, and settings for VIP senders, sender rules, alerts and digest times. Recruiter-match alerts come with the recruiter criteria in Milestone 6.
+4. **Today and alerts:** the Today page, the Priority strip, and settings for VIP senders, sender rules and alerts. Recruiter-match alerts come with the recruiter criteria in Milestone 6. (First built as a morning and evening digest with set times; changed to a live Today page, since nothing happened at those times and the Inbox already shows new mail.)
 5. **Unsubscribe queue:** the queue from stored inbox mail (no All Mail scan), one-click unsubscribe with its safety checks, and the follow-up check.
 6. **Recruiter log:** extracted details (read again for mail moved to Recruiter by hand), corrections by hand, filters, the recruiter criteria setting, and recruiter-match alerts.
 7. **Budgeting-app integration:** deferred. The webhook, the Amazon and Venmo parsers, and the Receipts screen are on hold; Pretty Penny would first need an endpoint to receive them.

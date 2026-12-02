@@ -6,14 +6,14 @@ import { summaryColumns, toSummary } from '../messages/summary.js';
 import { criteriaFrom, recruiterDetailsOf } from '../recruiters/criteria.js';
 import { getAppSettings } from '../settings.js';
 import { alertsFor, type AlertReason } from './alerts.js';
-import { currentEdition, localDate, localTimeZone, type Edition } from './editions.js';
+import { localDate, localTimeZone } from '../dates.js';
 
 /*
- * The digest, worked out from the inbox as it is right now. Only inbox mail counts: nothing here
- * looks at All Mail. Nothing is stored; the edition times only decide which mail the counts cover.
+ * The Today page, worked out from the inbox as it is right now. Only inbox mail counts: nothing
+ * here looks at All Mail, and nothing is stored.
  */
 
-/** Categories the spec marks "suggested for archive", in the order the digest shows them. */
+/** Categories the spec marks "suggested for archive", in the order Today shows them. */
 export const SUGGESTED_CATEGORIES = [
   'newsletters',
   'orders',
@@ -21,8 +21,6 @@ export const SUGGESTED_CATEGORIES = [
   'fyi',
   'recruiter',
 ] as const satisfies readonly Category[];
-
-const UNSORTED = 'unsorted';
 
 /** The suggested group for mail from senders you've unsubscribed from, shown first. */
 export const UNSUBSCRIBED_GROUP = 'unsubscribed';
@@ -34,7 +32,7 @@ function withoutReasons<T extends { reasons: unknown }>(message: T): Omit<T, 're
   return rest;
 }
 
-export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone()) {
+export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) {
   const [settings, vips, unsubscribed, rows] = await Promise.all([
     getAppSettings(db),
     db.select().from(vipSenders),
@@ -53,11 +51,6 @@ export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone())
       .orderBy(desc(messages.receivedAt)),
   ]);
 
-  const edition: Edition = currentEdition(
-    now,
-    { morning: settings.digestMorning, evening: settings.digestEvening },
-    timeZone,
-  );
   const today = localDate(now, timeZone);
   const lastDueDay = localDate(now, timeZone, settings.billDueDays);
   const alertSettings = {
@@ -77,13 +70,6 @@ export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone())
           lastDueDay,
         ),
   }));
-
-  const counts: Record<string, number> = {};
-  for (const message of inbox) {
-    if (message.receivedAt < edition.since) continue;
-    const key = message.category ?? UNSORTED;
-    counts[key] = (counts[key] ?? 0) + 1;
-  }
 
   /** Mail that still matters: an alert, the priority flag, or a deadline that hasn't passed. */
   const stillMatters = (message: (typeof inbox)[number]) =>
@@ -107,9 +93,7 @@ export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone())
   ].filter((group) => group.messages.length > 0);
 
   return {
-    edition,
     alerts: inbox.filter((message) => message.reasons.length > 0),
-    counts,
     needsYou: inbox
       .filter((message) => message.category === 'needs_you' && message.reasons.length === 0)
       .map(withoutReasons),
@@ -118,5 +102,5 @@ export async function buildDigest(db: Db, now: Date, timeZone = localTimeZone())
   };
 }
 
-export type Digest = Awaited<ReturnType<typeof buildDigest>>;
+export type Today = Awaited<ReturnType<typeof buildToday>>;
 export type { AlertReason };

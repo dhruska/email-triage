@@ -33,8 +33,8 @@ export interface Inbox {
 export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority' | 'recruiter-match';
 
 /**
- * Groups the digest suggests clearing, in its order: mail from senders you unsubscribed from, then
- * categories. Matches server/src/digest/digest.ts.
+ * Groups Today suggests clearing, in its order: mail from senders you unsubscribed from, then
+ * categories. Matches server/src/today/today.ts.
  */
 export type SuggestedCategory =
   'unsubscribed' | 'newsletters' | 'orders' | 'receipts' | 'fyi' | 'recruiter';
@@ -73,11 +73,8 @@ export type UnsubscribeResult =
       mailto: { address: string; subject: string; body: string } | null;
     };
 
-export interface Digest {
-  edition: { name: 'morning' | 'evening'; since: string };
+export interface Today {
   alerts: Array<MessageSummary & { reasons: AlertReason[] }>;
-  /** Inbox mail received since the edition began, by category, with Unsorted under 'unsorted'. */
-  counts: Record<string, number>;
   needsYou: MessageSummary[];
   suggested: Array<{ category: SuggestedCategory; messages: MessageSummary[] }>;
   spam: number;
@@ -167,8 +164,6 @@ export interface Settings {
   confidenceThreshold: number;
   retentionMonths: number;
   /** HH:MM in the Mac's time zone. */
-  digestMorning: string;
-  digestEvening: string;
   alertVip: boolean;
   alertSecurity: boolean;
   alertBills: boolean;
@@ -267,7 +262,7 @@ export const api = {
   saveExample: (messageId: string) =>
     request<{ saved: boolean }>('/examples', 'POST', { messageId }),
   removeExample: (id: number) => request<{ removed: boolean }>('/examples/remove', 'POST', { id }),
-  digest: () => request<Digest>('/digest'),
+  today: () => request<Today>('/today'),
   dismissAlerts: (ids: string[]) =>
     request<{ dismissed: number }>('/alerts/dismiss', 'POST', { ids }),
   recruiters: (filters: RecruiterFilters) => {

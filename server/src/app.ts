@@ -5,7 +5,7 @@ import { UserError } from './cli.js';
 import type { Db } from './db/client.js';
 import type { LazyGmail } from './gmail/connection.js';
 import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
-import { registerDigestRoutes, type DigestOptions } from './routes/digest.js';
+import { registerTodayRoutes, type TodayOptions } from './routes/today.js';
 import { registerLearningRoutes } from './routes/learning.js';
 import { registerMessageRoutes } from './routes/messages.js';
 import { registerPushRoutes, type PushRouteOptions } from './routes/push.js';
@@ -17,8 +17,8 @@ import { registerUnsubscribeRoutes, type UnsubscribeRouteOptions } from './route
 import { registerVipRoutes } from './routes/vip.js';
 
 interface AppOptions extends AuthOptions {
-  /** The clock and time zone the digest uses; tests fix them. */
-  digest?: DigestOptions;
+  /** The clock and time zone the Today page uses; tests fix them. */
+  today?: TodayOptions;
   /** How one-click unsubscribe requests are sent, and the clock; tests and the fake Gmail set them. */
   unsubscribe?: UnsubscribeRouteOptions;
   /** Push notification keys and where they may go; tests use throwaway keys. */
@@ -130,7 +130,7 @@ export function buildApp(db: Db, options: AppOptions = {}) {
     db,
     options.push ?? { keys: memoryStore(), contact: 'mailto:email-triage@example.com' },
   );
-  registerDigestRoutes(app, db, options.digest);
+  registerTodayRoutes(app, db, options.today);
   registerUnsubscribeRoutes(app, db, options.gmail ?? notConnected, options.unsubscribe);
 
   if (options.clientDir) serveClient(app, options.clientDir);

@@ -53,14 +53,12 @@ const PUSH_SWITCHES = [
   { key: 'pushRecruiter', name: 'Recruiter match' },
 ] as const;
 
-/** Digest times, alerts, the model and retention; a form that saves only what changed. */
+/** Alerts, notifications, the model and retention; a form that saves only what changed. */
 function SettingsForm({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient();
   const [model, setModel] = useState(settings.model);
   const [threshold, setThreshold] = useState(String(settings.confidenceThreshold));
   const [months, setMonths] = useState(String(settings.retentionMonths));
-  const [morning, setMorning] = useState(settings.digestMorning);
-  const [evening, setEvening] = useState(settings.digestEvening);
   const [alerts, setAlerts] = useState({
     alertVip: settings.alertVip,
     alertSecurity: settings.alertSecurity,
@@ -107,8 +105,6 @@ function SettingsForm({ settings }: { settings: Settings }) {
     if (Number(threshold) !== settings.confidenceThreshold)
       changes.confidenceThreshold = Number(threshold);
     if (Number(months) !== settings.retentionMonths) changes.retentionMonths = Number(months);
-    if (morning !== settings.digestMorning) changes.digestMorning = morning;
-    if (evening !== settings.digestEvening) changes.digestEvening = evening;
     for (const key of Object.keys(alerts) as Array<keyof typeof alerts>) {
       if (alerts[key] !== settings[key]) changes[key] = alerts[key];
     }
@@ -137,43 +133,9 @@ function SettingsForm({ settings }: { settings: Settings }) {
   const status = settings.modelStatus;
   return (
     <form onSubmit={submit} className="space-y-4">
-      <Section title="Digest">
-        <p className="text-sm text-muted-foreground">
-          The morning digest counts mail since the evening one, and the evening digest counts mail
-          since the morning. Times are in the Mac’s time zone.
-        </p>
-        <div className="flex flex-wrap gap-4">
-          <div className="space-y-1">
-            <Label htmlFor="digest-morning">Morning digest</Label>
-            <Input
-              id="digest-morning"
-              type="time"
-              step={60}
-              required
-              value={morning}
-              onChange={(event) => setMorning(event.target.value)}
-              className="w-36"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="digest-evening">Evening digest</Label>
-            <Input
-              id="digest-evening"
-              type="time"
-              step={60}
-              required
-              value={evening}
-              onChange={(event) => setEvening(event.target.value)}
-              className="w-36"
-            />
-          </div>
-        </div>
-      </Section>
-
       <Section title="Priority alerts">
         <p className="text-sm text-muted-foreground">
-          Alerts appear at the top of the Digest until the email leaves the inbox or you dismiss
-          them.
+          Alerts appear at the top of Today until the email leaves the inbox or you dismiss them.
         </p>
         <div className="space-y-2.5">
           {ALERT_SWITCHES.map(({ key, name, help }) => (

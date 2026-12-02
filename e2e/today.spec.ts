@@ -1,13 +1,5 @@
 import { expect, test } from '@playwright/test';
-import {
-  answerFor,
-  classifyNow,
-  deliver,
-  gmailLabels,
-  idOf,
-  resetMail,
-  syncNow,
-} from './support/mail';
+import { answerFor, classifyNow, gmailLabels, idOf, resetMail } from './support/mail';
 
 test.beforeEach(async () => {
   await resetMail();
@@ -16,11 +8,11 @@ test.beforeEach(async () => {
   await classifyNow();
 });
 
-test('opens on the digest, with alerts and their reasons', async ({ page }) => {
+test('opens on Today, with alerts and their reasons', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^(Morning|Evening) digest$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Today');
   await expect(
-    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Digest' }),
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Today' }),
   ).toHaveAttribute('aria-current', 'page');
 
   const priority = page.getByRole('region', { name: 'Priority' });
@@ -76,19 +68,6 @@ test('archives the suggested batch except what was unticked, with Undo', async (
   await expect(batch.getByText('Acme Weekly: 5 ideas for a cozy winter')).toBeVisible();
 });
 
-test('counts new mail by category, each linking to the inbox', async ({ page }) => {
-  await deliver();
-  await syncNow();
-  await page.goto('/');
-  const counts = page.getByRole('region', { name: /^New since / });
-  await counts.getByRole('link', { name: /^Newsletters & promos \d+$/ }).click();
-  await expect(page).toHaveURL(/\/inbox\?c=newsletters$/);
-  await expect(
-    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbox' }),
-  ).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByText('Acme Weekly: fresh ideas #1', { exact: true })).toBeVisible();
-});
-
 test('points at mail that looks like spam rather than archiving it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Review in the inbox' }).click();
@@ -98,7 +77,7 @@ test('points at mail that looks like spam rather than archiving it', async ({ pa
   ).toBeVisible();
 });
 
-test('opening an email from the digest goes back to the digest', async ({ page }) => {
+test('opening an email from Today goes back to Today', async ({ page }) => {
   await page.goto('/');
   await page
     .getByRole('region', { name: 'Needs you' })

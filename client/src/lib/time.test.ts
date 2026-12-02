@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dueLabel, shortTime, sinceLabel, timeAgo } from './time';
+import { dueLabel, shortTime, timeAgo } from './time';
 
 const now = new Date(2026, 11, 1, 15, 0);
 
@@ -18,14 +18,6 @@ describe('timeAgo', () => {
     expect(timeAgo(new Date(now.getTime() - 60_000).toISOString(), now)).toBe('1 minute ago');
     expect(timeAgo(new Date(now.getTime() - 3 * 3_600_000).toISOString(), now)).toBe('3 hours ago');
     expect(timeAgo(new Date(now.getTime() - 50 * 3_600_000).toISOString(), now)).toBe('2 days ago');
-  });
-});
-
-describe('sinceLabel', () => {
-  it('says when the digest began, naming the day if it wasn’t today', () => {
-    expect(sinceLabel(new Date(2026, 11, 1, 7, 0).toISOString(), now)).toBe('7:00 am');
-    expect(sinceLabel(new Date(2026, 10, 30, 18, 0).toISOString(), now)).toBe('6:00 pm yesterday');
-    expect(sinceLabel(new Date(2026, 10, 28, 18, 0).toISOString(), now)).toBe('6:00 pm Sat');
   });
 });
 

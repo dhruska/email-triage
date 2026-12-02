@@ -35,7 +35,7 @@ export interface Classification {
   category: Category;
   /** How sure the model is, from 0 to 1. */
   confidence: number;
-  /** One line, for the inbox and the digest. */
+  /** One line, for the inbox and Today. */
   summary: string;
   flags: {
     /** A real person with a deadline or a direct question. */

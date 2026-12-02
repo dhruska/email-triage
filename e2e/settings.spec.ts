@@ -13,10 +13,7 @@ test('a VIP’s mail moves to Needs you and raises an alert, until removed', asy
   await expect(page.getByText('Added to VIP senders. 2 emails moved to Needs you.')).toBeVisible();
   await expect(vips.getByText('riley@talent.example.com')).toBeVisible();
 
-  await page
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Digest' })
-    .click();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Today' }).click();
   const alert = page
     .getByRole('region', { name: 'Priority' })
     .getByRole('listitem')
@@ -72,23 +69,4 @@ test('turning off an alert type takes it off the Priority strip', async ({ page 
 
   await page.goto('/');
   await expect(page.getByText('Security alert')).toHaveCount(0);
-});
-
-test('changes the digest times, and refuses an evening before the morning', async ({ page }) => {
-  await page.goto('/settings');
-  await page.getByLabel('Evening digest').fill('06:00');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.getByRole('alert')).toContainText(
-    'The morning digest has to come before the evening one.',
-  );
-
-  // Midnight and one minute past: from then on, the evening digest is showing.
-  await page.getByLabel('Morning digest').fill('00:00');
-  await page.getByLabel('Evening digest').fill('00:01');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.getByText('Settings saved')).toBeVisible();
-
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Evening digest');
-  await expect(page.getByRole('region', { name: /^New since 12:00 am/ })).toBeVisible();
 });

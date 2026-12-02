@@ -57,7 +57,7 @@ export function AppLayout() {
       </header>
       <nav aria-label="Main" className="flex border-b bg-card px-2">
         {[
-          { to: '/', name: 'Digest' },
+          { to: '/', name: 'Today' },
           { to: '/inbox', name: 'Inbox' },
           { to: '/unsubscribe', name: 'Unsubscribe' },
         ].map((tab) => (

@@ -240,7 +240,7 @@ function StillSendingRow({ sender }: { sender: DecidedSender }) {
       <p className="text-sm text-muted-foreground">
         Still sending after you unsubscribed on {shortDate(sender.decidedAt)}. To stop it for good,
         open one of their emails in Gmail and choose Block, or filter them there. Or sort their mail
-        here, so it lands in the Digest’s batch to clear:
+        here, so it lands in Today’s batch to clear:
       </p>
       <MoveToSelect label={`Sort mail from ${label} into`} onChange={(c) => c && rule.mutate(c)} />
     </li>

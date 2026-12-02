@@ -1,6 +1,6 @@
 # Email Triage
 
-A private, self-hosted companion to Gmail. It runs on an always-on Mac at home, reached from your phone and laptop over Tailscale. It sorts incoming mail with rules and a local model, builds a morning and evening digest, turns unsubscribing into a one-tap decision, keeps a log of recruiter outreach, and can send receipts to a budgeting app. It never sends or deletes mail, and email content goes only to Google, which already has it.
+A private, self-hosted companion to Gmail. It runs on an always-on Mac at home, reached from your phone and laptop over Tailscale. It sorts incoming mail with rules and a local model, shows what needs you today with suggestions for what to clear, turns unsubscribing into a one-tap decision, keeps a log of recruiter outreach, and can send receipts to a budgeting app. It never sends or deletes mail, and email content goes only to Google, which already has it.
 
 This project is in early development. The [spec](docs/spec.md) describes what it will do and the order it's being built in. So far: Gmail sign-in, sync, rule-based sorting, and an inbox you can read, sort and archive from your phone.
 

@@ -15,9 +15,6 @@ export interface AppSettings {
   confidenceThreshold: number;
   /** Months after leaving the inbox before an email's summary and snippet are cleared. */
   retentionMonths: number;
-  /** When the morning and evening digests begin, as HH:MM in the Mac's time zone. */
-  digestMorning: string;
-  digestEvening: string;
   /** Which Priority alerts are on. */
   alertVip: boolean;
   alertSecurity: boolean;
@@ -49,8 +46,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   model: 'qwen3.6:35b',
   confidenceThreshold: 0.7,
   retentionMonths: 12,
-  digestMorning: '07:00',
-  digestEvening: '18:00',
   alertVip: true,
   alertSecurity: true,
   alertBills: true,
@@ -75,8 +70,6 @@ const KEYS: Record<keyof AppSettings, string> = {
   model: 'model',
   confidenceThreshold: 'confidence_threshold',
   retentionMonths: 'retention_months',
-  digestMorning: 'digest_morning',
-  digestEvening: 'digest_evening',
   alertVip: 'alert_vip',
   alertSecurity: 'alert_security',
   alertBills: 'alert_bills',
@@ -120,8 +113,6 @@ export function settingProblem<K extends keyof AppSettings>(
       return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 120
         ? null
         : 'Choose between 1 and 120 months.';
-    case 'digestMorning':
-    case 'digestEvening':
     case 'quietStart':
     case 'quietEnd':
       return typeof value === 'string' && TIME.test(value)
@@ -171,9 +162,6 @@ export function settingProblem<K extends keyof AppSettings>(
 
 /** Checks settings that depend on each other, once each is fine on its own. */
 export function settingsProblem(values: AppSettings): string | null {
-  if (values.digestMorning >= values.digestEvening) {
-    return 'The morning digest has to come before the evening one.';
-  }
   if (values.quietStart === values.quietEnd)
     return 'Quiet hours need to start and end at different times.';
   return null;
@@ -219,11 +207,7 @@ export async function getAppSettings(db: Db): Promise<AppSettings> {
   const values = Object.fromEntries(
     SETTING_NAMES.map((name) => [name, parse(name, stored.get(KEYS[name]))]),
   ) as unknown as AppSettings;
-  // Times saved one at a time could cross; fall back to the defaults rather than a broken digest.
-  if (values.digestMorning >= values.digestEvening) {
-    values.digestMorning = DEFAULT_SETTINGS.digestMorning;
-    values.digestEvening = DEFAULT_SETTINGS.digestEvening;
-  }
+  // Times saved one at a time could match; fall back to the defaults rather than no quiet hours.
   if (values.quietStart === values.quietEnd) {
     values.quietStart = DEFAULT_SETTINGS.quietStart;
     values.quietEnd = DEFAULT_SETTINGS.quietEnd;

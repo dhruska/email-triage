@@ -43,7 +43,7 @@ function EditDetails({ row, onDone }: { row: RecruiterRow; onDone: () => void })
     mutationFn: (details: RecruiterDetails) => api.saveRecruiterDetails(row.messageId, details),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['recruiters'] });
-      void queryClient.invalidateQueries({ queryKey: ['digest'] });
+      void queryClient.invalidateQueries({ queryKey: ['today'] });
       toast('Details saved');
       onDone();
     },

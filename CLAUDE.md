@@ -1,6 +1,6 @@
 # Email Triage
 
-A private, self-hosted companion to Gmail: it sorts mail with rules and a local model, builds digests, queues unsubscribes, and logs recruiter outreach and receipts. It runs on an always-on Mac and is reached over Tailscale.
+A private, self-hosted companion to Gmail: it sorts mail with rules and a local model, shows what needs you today, queues unsubscribes, and logs recruiter outreach and receipts. It runs on an always-on Mac and is reached over Tailscale.
 
 **For any feature work, read [docs/spec.md](docs/spec.md) first.** It is the source of truth for behavior, non-goals, principles and the milestone order. If a request conflicts with the spec, say so before building.
 
@@ -44,7 +44,7 @@ Modeled on Pretty Penny (`dhruska/pretty-penny`): same structure and conventions
 | Gmail         | `google-auth-library` (OAuth, PKCE) and `@googleapis/gmail`, only in `gmail/`     | In place |
 | Server        | Fastify, Drizzle, Postgres 17 (its own database and user)                         | In place |
 | Push          | `web-push` (Web Push with VAPID), sent by the worker; a service worker shows them | In place |
-| Dates         | `date-fns` and `@date-fns/tz`: digest times in the Mac's time zone                | In place |
+| Dates         | `date-fns` and `@date-fns/tz`: due dates and quiet hours in the Mac's time zone   | In place |
 | Worker        | `server/src/worker.ts`, a separate process that syncs Gmail every minute          | In place |
 | Client        | React, Vite, TanStack Query, React Router, Tailwind; installable to a phone       | In place |
 | Tests         | Vitest; MSW and a fake Gmail (`server/src/fake-gmail/`) stand in for Google       | In place |

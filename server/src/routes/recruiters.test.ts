@@ -12,7 +12,7 @@ const { db, close } = createDb(getTestDatabaseUrl());
 const NOW = new Date('2026-12-01T15:00:00Z');
 const app = buildApp(db, {
   requireLogin: false,
-  digest: { now: () => NOW, timeZone: 'America/New_York' },
+  today: { now: () => NOW, timeZone: 'America/New_York' },
 });
 
 beforeEach(() => resetDb(db));
@@ -155,17 +155,17 @@ describe('correcting details by hand', () => {
 describe('recruiter-match alerts', () => {
   it('alerts for inbox mail that matches, only once criteria are set', async () => {
     const id = await add({});
-    const digest = async () => (await app.inject({ method: 'GET', url: '/api/digest' })).json();
-    expect((await digest()).alerts).toEqual([]);
+    const today = async () => (await app.inject({ method: 'GET', url: '/api/today' })).json();
+    expect((await today()).alerts).toEqual([]);
 
     await setAppSetting(db, 'recruiterMinPay', 200_000);
-    expect((await digest()).alerts).toEqual([
+    expect((await today()).alerts).toEqual([
       expect.objectContaining({ id, reasons: ['recruiter-match'] }),
     ]);
     // Matching mail is never suggested for clearing.
-    expect((await digest()).suggested).toEqual([]);
+    expect((await today()).suggested).toEqual([]);
 
     await setAppSetting(db, 'alertRecruiter', false);
-    expect((await digest()).alerts).toEqual([]);
+    expect((await today()).alerts).toEqual([]);
   });
 });

@@ -2,21 +2,21 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../db/client.js';
 import { messages } from '../db/schema.js';
-import { buildDigest } from '../digest/digest.js';
+import { buildToday } from '../today/today.js';
 
 const messageId = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } as const;
 
-export interface DigestOptions {
+export interface TodayOptions {
   now?: () => Date;
   /** Defaults to the Mac's own. */
   timeZone?: string;
 }
 
-/** The digest, worked out from the inbox each time it's asked for, and dismissing alerts. */
-export function registerDigestRoutes(app: FastifyInstance, db: Db, options: DigestOptions = {}) {
+/** The Today page, worked out from the inbox each time it's asked for, and dismissing alerts. */
+export function registerTodayRoutes(app: FastifyInstance, db: Db, options: TodayOptions = {}) {
   const now = options.now ?? (() => new Date());
 
-  app.get('/api/digest', () => buildDigest(db, now(), options.timeZone));
+  app.get('/api/today', () => buildToday(db, now(), options.timeZone));
 
   app.post<{ Body: { ids: string[] } }>(
     '/api/alerts/dismiss',

@@ -15,7 +15,7 @@ export function ReaderPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  // Back to the digest or inbox it was opened from; to the inbox when opened from a link.
+  // Back to Today or the inbox it was opened from; to the inbox when opened from a link.
   const goBack = () => (location.key === 'default' ? navigate('/inbox') : navigate(-1));
   const queryClient = useQueryClient();
   const [loadImages, setLoadImages] = useState(false);
@@ -29,7 +29,7 @@ export function ReaderPage() {
     gcTime: 0,
     staleTime: Infinity,
   });
-  // The inbox list knows the category; load it if the email was opened from the digest.
+  // The inbox list knows the category; load it if the email was opened from Today.
   const inbox = useQuery({ queryKey: ['inbox'], queryFn: api.inbox });
   const summary = inbox.data?.messages.find((m) => m.id === id);
 

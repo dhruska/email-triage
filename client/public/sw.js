@@ -6,7 +6,7 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
-/** A path inside the app, such as /m/abc; anything else opens the Digest. */
+/** A path inside the app, such as /m/abc; anything else opens Today. */
 function appPath(value) {
   return typeof value === 'string' && /^\/(?!\/)[\w\-/?=&.]*$/.test(value) ? value : '/';
 }

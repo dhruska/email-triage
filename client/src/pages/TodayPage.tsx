@@ -1,7 +1,7 @@
-import { api, type AlertReason, type Digest, type MessageSummary } from '@/api';
+import { api, type AlertReason, type MessageSummary, type Today } from '@/api';
 import { Button } from '@/components/ui/button';
-import { CATEGORIES, CATEGORY_NAMES } from '@/lib/categories';
-import { dueLabel, shortTime, sinceLabel } from '@/lib/time';
+import { CATEGORY_NAMES } from '@/lib/categories';
+import { dueLabel, shortTime } from '@/lib/time';
 import { useArchive } from '@/lib/useArchive';
 import { cn } from '@/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -55,7 +55,7 @@ function reasonLabel(reason: AlertReason, message: MessageSummary): string {
   }
 }
 
-/** One email in the digest: sender, subject and the model's summary, linking to the reader. */
+/** One email on Today: sender, subject and the model's summary, linking to the reader. */
 function EmailLink({ message, children }: { message: MessageSummary; children?: ReactNode }) {
   return (
     <Link
@@ -85,15 +85,15 @@ function EmailLink({ message, children }: { message: MessageSummary; children?: 
   );
 }
 
-function PriorityStrip({ alerts }: { alerts: Digest['alerts'] }) {
+function PriorityStrip({ alerts }: { alerts: Today['alerts'] }) {
   const queryClient = useQueryClient();
   const dismiss = useMutation({
     mutationFn: api.dismissAlerts,
     onMutate: async (ids: string[]) => {
-      await queryClient.cancelQueries({ queryKey: ['digest'] });
-      const before = queryClient.getQueryData<Digest>(['digest']);
+      await queryClient.cancelQueries({ queryKey: ['today'] });
+      const before = queryClient.getQueryData<Today>(['today']);
       if (before) {
-        queryClient.setQueryData<Digest>(['digest'], {
+        queryClient.setQueryData<Today>(['today'], {
           ...before,
           alerts: before.alerts.filter((alert) => !ids.includes(alert.id)),
         });
@@ -102,10 +102,10 @@ function PriorityStrip({ alerts }: { alerts: Digest['alerts'] }) {
     },
     onSuccess: () => toast('Alert dismissed. The email stays in your inbox.'),
     onError: (error, _ids, context) => {
-      if (context?.before) queryClient.setQueryData(['digest'], context.before);
+      if (context?.before) queryClient.setQueryData(['today'], context.before);
       toast.error(error.message);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['digest'] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['today'] }),
   });
 
   return (
@@ -145,33 +145,6 @@ function PriorityStrip({ alerts }: { alerts: Digest['alerts'] }) {
   );
 }
 
-function NewCounts({ digest }: { digest: Digest }) {
-  const since = sinceLabel(digest.edition.since);
-  const keys = [...CATEGORIES.filter((c) => c !== 'spam'), 'unsorted' as const, 'spam' as const];
-  const counted = keys.filter((key) => (digest.counts[key] ?? 0) > 0);
-  return (
-    <Section title={`New since ${since}`}>
-      {counted.length === 0 ? (
-        <p className="px-4 text-sm text-muted-foreground">No new mail since {since}.</p>
-      ) : (
-        <ul className="flex flex-wrap gap-2 px-4">
-          {counted.map((key) => (
-            <li key={key}>
-              <Link
-                to={`/inbox?c=${key}`}
-                className="inline-flex rounded-full border bg-card px-3 py-1 text-sm whitespace-nowrap hover:bg-muted"
-              >
-                {CATEGORY_NAMES[key]}
-                <span className="ml-1.5 tabular-nums opacity-80">{digest.counts[key]}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  );
-}
-
 /** A checkbox that can show "some ticked". */
 function GroupCheckbox({
   checked,
@@ -201,7 +174,7 @@ function GroupCheckbox({
 }
 
 /** Bulk and automated mail to clear: everything ticked to start with, archived with one button. */
-function SuggestedBatch({ groups }: { groups: Digest['suggested'] }) {
+function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
   const archive = useArchive();
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -315,17 +288,17 @@ function SuggestedBatch({ groups }: { groups: Digest['suggested'] }) {
   );
 }
 
-/** The home page: alerts, what's new since the last digest, Needs you, and mail to clear. */
-export function DigestPage() {
+/** The home page: alerts, Needs you, and mail to clear, as the inbox is right now. */
+export function TodayPage() {
   const location = useLocation();
-  const digest = useQuery({ queryKey: ['digest'], queryFn: api.digest, refetchInterval: 60_000 });
+  const today = useQuery({ queryKey: ['today'], queryFn: api.today, refetchInterval: 60_000 });
 
   // Links from before the inbox moved, such as /?c=bills, still open the inbox.
   if (new URLSearchParams(location.search).has('c')) {
     return <Navigate to={`/inbox${location.search}`} replace />;
   }
 
-  const data = digest.data;
+  const data = today.data;
   const nothing =
     data &&
     data.alerts.length === 0 &&
@@ -336,22 +309,19 @@ export function DigestPage() {
   return (
     <main className="flex-1 space-y-6 pt-4 pb-16">
       <div className="px-4">
-        <h1 className="text-lg font-semibold">
-          {data?.edition.name === 'evening' ? 'Evening digest' : 'Morning digest'}
-        </h1>
+        <h1 className="text-lg font-semibold">Today</h1>
       </div>
 
-      {digest.isPending && <p className="px-4 py-8 text-center text-muted-foreground">Loading…</p>}
-      {digest.isError && (
+      {today.isPending && <p className="px-4 py-8 text-center text-muted-foreground">Loading…</p>}
+      {today.isError && (
         <p role="alert" className="px-4 py-8 text-center text-negative">
-          {digest.error.message}
+          {today.error.message}
         </p>
       )}
 
       {data && (
         <>
           {data.alerts.length > 0 && <PriorityStrip alerts={data.alerts} />}
-          <NewCounts digest={data} />
           {data.needsYou.length > 0 && (
             <Section title="Needs you" count={data.needsYou.length}>
               <ul className={cn(card, 'divide-y')}>

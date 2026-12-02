@@ -24,24 +24,12 @@ export function timeAgo(iso: string, now = new Date()): string {
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
 
-const clock = (date: Date) =>
-  date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
-
 /** Midnight at the start of a date's day, in local time. */
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
 /** Whole days from `now`'s day to `date`'s day: 0 today, 1 tomorrow, −1 yesterday. */
 function dayDifference(date: Date, now: Date): number {
   return Math.round((startOfDay(date).getTime() - startOfDay(now).getTime()) / 86_400_000);
-}
-
-/** When a digest's window began: "7:00 am", "6:00 pm yesterday", or "6:00 pm Sat". */
-export function sinceLabel(iso: string, now = new Date()): string {
-  const date = new Date(iso);
-  const days = dayDifference(date, now);
-  if (days === 0) return clock(date);
-  if (days === -1) return `${clock(date)} yesterday`;
-  return `${clock(date)} ${date.toLocaleDateString('en-US', { weekday: 'short' })}`;
 }
 
 /** A due date (YYYY-MM-DD): "Due today", "Due tomorrow", "Due Thu", then "Due Dec 18". */

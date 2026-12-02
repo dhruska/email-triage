@@ -2,9 +2,9 @@ import { TZDate } from '@date-fns/tz';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { messages, pushDevices } from '../db/schema.js';
-import type { AlertReason } from '../digest/alerts.js';
-import { buildDigest } from '../digest/digest.js';
-import { localDate, localTimeZone } from '../digest/editions.js';
+import type { AlertReason } from '../today/alerts.js';
+import { buildToday } from '../today/today.js';
+import { localDate, localTimeZone } from '../dates.js';
 import { getAppSettings, type AppSettings } from '../settings.js';
 import type { PushDevice, PushMessage, PushResult } from './send.js';
 
@@ -60,7 +60,7 @@ export function inQuietHours(now: Date, settings: AppSettings, timeZone: string)
 
 /** Marks the inbox's current alerts as already notified, so a new device isn't flooded. */
 export async function markCurrentAlertsPushed(db: Db, now: Date, timeZone = localTimeZone()) {
-  const { alerts } = await buildDigest(db, now, timeZone);
+  const { alerts } = await buildToday(db, now, timeZone);
   if (alerts.length === 0) return;
   await db
     .update(messages)
@@ -93,7 +93,7 @@ export async function notifyNewAlerts(db: Db, options: NotifyOptions) {
   // Held, not dropped: they're still unsent when quiet hours end.
   if (inQuietHours(now, settings, timeZone)) return { notified: 0, held: true };
 
-  const { alerts } = await buildDigest(db, now, timeZone);
+  const { alerts } = await buildToday(db, now, timeZone);
   if (alerts.length === 0) return { notified: 0, held: false };
   const unsent = new Set(
     (

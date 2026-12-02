@@ -40,8 +40,6 @@ export function registerSettingsRoutes(app: FastifyInstance, db: Db) {
             model: { type: 'string', maxLength: 100 },
             confidenceThreshold: { type: 'number' },
             retentionMonths: { type: 'integer' },
-            digestMorning: { type: 'string', maxLength: 5 },
-            digestEvening: { type: 'string', maxLength: 5 },
             alertVip: { type: 'boolean' },
             alertSecurity: { type: 'boolean' },
             alertBills: { type: 'boolean' },

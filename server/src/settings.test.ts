@@ -22,8 +22,6 @@ describe('settings', () => {
       model: 'qwen3.6:35b',
       confidenceThreshold: 0.7,
       retentionMonths: 12,
-      digestMorning: '07:00',
-      digestEvening: '18:00',
       alertVip: true,
       alertSecurity: true,
       alertBills: true,
@@ -49,8 +47,8 @@ describe('settings', () => {
     await setAppSetting(db, 'model', 'qwen3:8b');
     await setAppSetting(db, 'confidenceThreshold', 0.8);
     await setAppSetting(db, 'retentionMonths', 6);
-    await setAppSetting(db, 'digestMorning', '06:30');
-    await setAppSetting(db, 'digestEvening', '21:15');
+    await setAppSetting(db, 'quietStart', '21:15');
+    await setAppSetting(db, 'quietEnd', '06:30');
     await setAppSetting(db, 'alertSecurity', false);
     await setAppSetting(db, 'billDueDays', 7);
     await setAppSetting(db, 'recruiterMinPay', 180_000);
@@ -62,8 +60,8 @@ describe('settings', () => {
       model: 'qwen3:8b',
       confidenceThreshold: 0.8,
       retentionMonths: 6,
-      digestMorning: '06:30',
-      digestEvening: '21:15',
+      quietStart: '21:15',
+      quietEnd: '06:30',
       alertSecurity: false,
       billDueDays: 7,
       recruiterMinPay: 180_000,
@@ -84,8 +82,8 @@ describe('settings', () => {
     expect(settingProblem('retentionMonths', 0)).toMatch(/between 1 and 120/);
     expect(settingProblem('retentionMonths', 2.5)).toMatch(/between 1 and 120/);
     expect(settingProblem('model', 'not a model!')).toMatch(/model name/);
-    expect(settingProblem('digestMorning', '7am')).toMatch(/such as 07:00/);
-    expect(settingProblem('digestEvening', '24:00')).toMatch(/such as 07:00/);
+    expect(settingProblem('quietStart', '7am')).toMatch(/such as 07:00/);
+    expect(settingProblem('quietEnd', '24:00')).toMatch(/such as 07:00/);
     expect(settingProblem('billDueDays', 15)).toMatch(/between 1 and 14/);
     expect(settingProblem('recruiterMinPay', 150_000.5)).toMatch(/whole number/);
     expect(settingProblem('recruiterMinPay', 0)).toMatch(/whole number/);
@@ -103,16 +101,21 @@ describe('settings', () => {
     expect((await getAppSettings(db)).alertVip).toBe(true);
   });
 
-  it('falls back to the default digest times if the stored ones cross', async () => {
-    await setAppSetting(db, 'digestMorning', '19:00');
-    expect(await getAppSettings(db)).toMatchObject({
-      digestMorning: '07:00',
-      digestEvening: '18:00',
-    });
+  it('falls back to the default quiet hours if the stored ones start and end together', async () => {
+    await setAppSetting(db, 'quietStart', '07:00');
+    expect(await getAppSettings(db)).toMatchObject({ quietStart: '22:00', quietEnd: '07:00' });
   });
 
-  it('wants the morning digest before the evening one', () => {
-    expect(settingsProblem({ ...DEFAULT_SETTINGS, digestMorning: '18:00' })).toMatch(/before/);
+  it('wants quiet hours to start and end at different times', () => {
+    expect(settingsProblem({ ...DEFAULT_SETTINGS, quietStart: '07:00' })).toMatch(/different/);
     expect(settingsProblem(DEFAULT_SETTINGS)).toBeNull();
+  });
+
+  it('ignores the digest times older versions saved', async () => {
+    await db.insert(settings).values([
+      { key: 'digest_morning', value: '06:00' },
+      { key: 'digest_evening', value: '20:00' },
+    ]);
+    expect(await getAppSettings(db)).toEqual(DEFAULT_SETTINGS);
   });
 });

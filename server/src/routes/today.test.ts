@@ -9,11 +9,11 @@ import { setAppSetting } from '../settings.js';
 import { resetDb } from '../test/reset-db.js';
 
 const { db, close } = createDb(getTestDatabaseUrl());
-// 10:00 on 1 December in New York: the morning edition, covering mail since 18:00 on 30 November.
+// 10:00 on 1 December in New York.
 const NOW = new Date('2026-12-01T15:00:00Z');
 const app = buildApp(db, {
   requireLogin: false,
-  digest: { now: () => NOW, timeZone: 'America/New_York' },
+  today: { now: () => NOW, timeZone: 'America/New_York' },
 });
 
 beforeEach(() => resetDb(db));
@@ -41,36 +41,10 @@ async function add(values: Partial<typeof messages.$inferInsert> = {}) {
   return id;
 }
 
-const digest = async () => (await app.inject({ method: 'GET', url: '/api/digest' })).json();
+const today = async () => (await app.inject({ method: 'GET', url: '/api/today' })).json();
 const ids = (list: Array<{ id: string }>) => list.map((message) => message.id);
 
-describe('the digest', () => {
-  it('names the edition and when its window began', async () => {
-    expect((await digest()).edition).toEqual({
-      name: 'morning',
-      since: '2026-11-30T23:00:00.000Z',
-    });
-  });
-
-  it('follows the digest times in Settings', async () => {
-    await setAppSetting(db, 'digestEvening', '09:30');
-    await setAppSetting(db, 'digestMorning', '06:00');
-    expect((await digest()).edition).toEqual({
-      name: 'evening',
-      since: '2026-12-01T11:00:00.000Z',
-    });
-  });
-
-  it('counts inbox mail by category since the edition began, Unsorted included', async () => {
-    const recent = new Date('2026-12-01T13:00:00Z');
-    await add({ category: 'newsletters', receivedAt: recent });
-    await add({ category: 'newsletters', receivedAt: recent });
-    await add({ category: null, receivedAt: recent });
-    await add({ category: 'bills', receivedAt: new Date('2026-11-30T22:59:00Z') }); // before
-    await add({ category: 'orders', receivedAt: recent, inInbox: false }); // archived
-    expect((await digest()).counts).toEqual({ newsletters: 2, unsorted: 1 });
-  });
-
+describe('the Today page', () => {
   it('puts alerted mail on the Priority strip with its reasons, and not under Needs you', async () => {
     await db.insert(vipSenders).values({ match: 'pat@acme.example' });
     const vip = await add({ fromAddress: 'pat@acme.example', category: 'needs_you' });
@@ -80,7 +54,7 @@ describe('the digest', () => {
     const signIn = await add({ category: 'security', subject: 'New sign-in to your account' });
     const code = await add({ category: 'security', subject: 'Your verification code' });
 
-    const result = await digest();
+    const result = await today();
     expect(result.alerts.map((a: { id: string; reasons: string[] }) => [a.id, a.reasons])).toEqual([
       [signIn, ['security']],
       [bill, ['bill-due']],
@@ -93,9 +67,9 @@ describe('the digest', () => {
 
   it('counts the bill window in the Mac’s time zone and the days set in Settings', async () => {
     const bill = await add({ category: 'bills', deadline: '2026-12-05' });
-    expect(ids((await digest()).alerts)).toEqual([]);
+    expect(ids((await today()).alerts)).toEqual([]);
     await setAppSetting(db, 'billDueDays', 4);
-    expect(ids((await digest()).alerts)).toEqual([bill]);
+    expect(ids((await today()).alerts)).toEqual([bill]);
   });
 
   it('drops an alert once it’s dismissed, and keeps the email in Needs you', async () => {
@@ -106,7 +80,7 @@ describe('the digest', () => {
       payload: { ids: [urgent] },
     });
     expect(response.json()).toEqual({ dismissed: 1 });
-    const result = await digest();
+    const result = await today();
     expect(result.alerts).toEqual([]);
     expect(ids(result.needsYou)).toEqual([urgent]);
   });
@@ -114,7 +88,7 @@ describe('the digest', () => {
   it('leaves out alerts that are turned off', async () => {
     await add({ category: 'needs_you', priority: true });
     await setAppSetting(db, 'alertPriority', false);
-    expect((await digest()).alerts).toEqual([]);
+    expect((await today()).alerts).toEqual([]);
   });
 
   it('suggests clearing bulk and automated mail, grouped by category, newest first', async () => {
@@ -131,7 +105,7 @@ describe('the digest', () => {
     await add({ category: 'spam' });
     await add({ category: 'spam' });
 
-    const result = await digest();
+    const result = await today();
     expect(
       result.suggested.map((group: { category: string; messages: Array<{ id: string }> }) => [
         group.category,
@@ -153,7 +127,7 @@ describe('the digest', () => {
     const other = await add({ category: 'newsletters' });
     await decide(db, 'news@gone.example', 'unsubscribed', NOW, { method: 'one-click' });
 
-    const result = await digest();
+    const result = await today();
     expect(
       result.suggested.map((group: { category: string; messages: Array<{ id: string }> }) => [
         group.category,
@@ -173,7 +147,7 @@ describe('the digest', () => {
     const passed = await add({ category: 'orders', deadline: '2026-11-30' });
     await add({ category: 'newsletters', inInbox: false });
 
-    const groups = (await digest()).suggested;
+    const groups = (await today()).suggested;
     expect(
       groups.flatMap((group: { messages: Array<{ id: string }> }) => ids(group.messages)),
     ).toEqual([passed]);
@@ -184,16 +158,15 @@ describe('the digest', () => {
       summary: 'A short summary.',
       listUnsubscribe: '<https://shop.example/u>',
     });
-    const [message] = (await digest()).suggested[0].messages;
+    const [message] = (await today()).suggested[0].messages;
     expect(message).toMatchObject({ id, summary: 'A short summary.', hasUnsubscribe: true });
     expect(message).not.toHaveProperty('listUnsubscribe');
     expect(message).not.toHaveProperty('alertDismissedAt');
   });
 
   it('is empty for an empty inbox', async () => {
-    expect(await digest()).toMatchObject({
+    expect(await today()).toMatchObject({
       alerts: [],
-      counts: {},
       needsYou: [],
       suggested: [],
       spam: 0,

@@ -1,6 +1,6 @@
 import { messages } from '../db/schema.js';
 
-/** The columns the inbox and digest show for an email. Snippets are Gmail's; bodies are never stored. */
+/** The columns the inbox and Today show for an email. Snippets are Gmail's; bodies are never stored. */
 export const summaryColumns = {
   id: messages.id,
   threadId: messages.threadId,
