@@ -157,6 +157,17 @@ export function registerUnsubscribeRoutes(
   );
 
   /** Puts a sender back in the queue. A one-click request already sent can't be taken back. */
+  // Clears a sender's mail from the inbox without unsubscribing or deciding anything.
+  app.post<{ Body: { address: string } }>(
+    '/api/unsubscribe/archive',
+    { schema: { body: addressBody } },
+    async (request) => {
+      const address = request.body.address.trim().toLowerCase();
+      await statsFor(address);
+      return { archived: await archiveSenderMail(address) };
+    },
+  );
+
   app.post<{ Body: { address: string } }>(
     '/api/unsubscribe/undo',
     { schema: { body: addressBody } },

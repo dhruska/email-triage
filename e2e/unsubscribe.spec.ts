@@ -45,6 +45,33 @@ test('one-click unsubscribes a verified sender and archives their mail, with Und
   await expect(row(page, 'Acme Weekly')).toBeVisible();
 });
 
+test('archives a sender’s mail without unsubscribing, with Undo', async ({ page }) => {
+  const ids = [
+    await idOf('Acme Weekly: 5 ideas for a cozy winter'),
+    await idOf('Acme Weekly: the best of November'),
+  ];
+  await page.goto('/unsubscribe');
+  await row(page, 'Acme Weekly')
+    .getByRole('button', { name: 'Archive 2 emails from Acme Weekly' })
+    .click();
+
+  await expect(page.getByText('Archived 2 emails from Acme Weekly')).toBeVisible();
+  for (const id of ids) await expect.poll(() => gmailLabels(id)).not.toContain('INBOX');
+  expect(await oneClicks()).toEqual([]);
+  // Still waiting for a decision, with nothing left to archive.
+  await expect(row(page, 'Acme Weekly').getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
+  await expect(row(page, 'Acme Weekly').getByRole('button', { name: /^Archive/ })).toHaveCount(0);
+
+  await page
+    .getByRole('region', { name: /Notifications/ })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  for (const id of ids) await expect.poll(() => gmailLabels(id)).toContain('INBOX');
+  await expect(
+    row(page, 'Acme Weekly').getByRole('button', { name: 'Archive 2 emails from Acme Weekly' }),
+  ).toBeVisible();
+});
+
 test('shows the link instead when the email can’t be verified', async ({ page }) => {
   await page.goto('/unsubscribe');
   const deals = row(page, 'Deals at Acme');

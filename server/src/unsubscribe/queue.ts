@@ -39,6 +39,8 @@ export interface QueueSender {
   name: string;
   total: number;
   unread: number;
+  /** Their emails still in the inbox, which Archive would clear. */
+  inInbox: number;
   newestAt: Date;
   newestSubject: string;
   offers: { oneClick: boolean; link: boolean; mailto: boolean };
@@ -101,6 +103,7 @@ const toQueueSender = (stats: SenderStats): QueueSender => ({
   name: stats.name,
   total: stats.total,
   unread: stats.unread,
+  inInbox: stats.inInbox,
   newestAt: stats.newestAt,
   newestSubject: stats.newestSubject,
   offers: offersOf(stats),
@@ -142,6 +145,7 @@ export async function buildQueue(db: Db, now: Date) {
             name: '',
             total: 0,
             unread: 0,
+            inInbox: 0,
             newestAt: row.decidedAt,
             newestSubject: '',
             offers: { oneClick: false, link: false, mailto: false },

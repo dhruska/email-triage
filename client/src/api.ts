@@ -45,6 +45,8 @@ export interface QueueSender {
   /** Emails in the last 90 days, and how many were left unread. */
   total: number;
   unread: number;
+  /** Their emails still in the inbox. */
+  inInbox: number;
   newestAt: string;
   newestSubject: string;
   offers: { oneClick: boolean; link: boolean; mailto: boolean };
@@ -299,6 +301,8 @@ export const api = {
     request<{ status: string }>('/unsubscribe/keep', 'POST', { address }),
   snoozeSender: (address: string) =>
     request<{ status: string; snoozedUntil: string }>('/unsubscribe/snooze', 'POST', { address }),
+  archiveSender: (address: string) =>
+    request<{ archived: string[] }>('/unsubscribe/archive', 'POST', { address }),
   undoSender: (address: string) =>
     request<{ status: string }>('/unsubscribe/undo', 'POST', { address }),
   vipSenders: () =>

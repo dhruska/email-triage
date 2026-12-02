@@ -11,7 +11,7 @@ import { CATEGORY_NAMES, type Category } from '@/lib/categories';
 import { refreshMail } from '@/lib/useArchive';
 import { cn } from '@/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ExternalLink, Mail, MailX } from 'lucide-react';
+import { AlertTriangle, Archive, ExternalLink, Mail, MailX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
@@ -64,12 +64,57 @@ function useRefresh() {
   };
 }
 
-/** Puts archived mail back and the sender back in the queue. */
-async function undoUnsubscribe(address: string, archived: string[]) {
+/** Puts archived mail back in the inbox. */
+async function unarchiveAll(archived: string[]) {
   for (let start = 0; start < archived.length; start += ARCHIVE_LIMIT) {
     await api.unarchive(archived.slice(start, start + ARCHIVE_LIMIT));
   }
+}
+
+/** Puts archived mail back and the sender back in the queue. */
+async function undoUnsubscribe(address: string, archived: string[]) {
+  await unarchiveAll(archived);
   await api.undoSender(address);
+}
+
+const emails = (count: number) => `${count} ${count === 1 ? 'email' : 'emails'}`;
+
+/** Archives a sender's inbox mail without unsubscribing, with Undo. */
+function useArchiveSender(sender: QueueSender) {
+  const refresh = useRefresh();
+  const label = sender.name || sender.address;
+  return useMutation({
+    mutationFn: () => api.archiveSender(sender.address),
+    onSuccess: ({ archived }) => {
+      refresh();
+      toast(`Archived ${emails(archived.length)} from ${label}`, {
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            void unarchiveAll(archived).then(refresh, (error: Error) => toast.error(error.message)),
+        },
+      });
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
+
+/** "Archive 3": clears a sender's inbox mail and nothing else. Hidden when there's none. */
+function ArchiveSenderButton({ sender, disabled }: { sender: QueueSender; disabled?: boolean }) {
+  const archive = useArchiveSender(sender);
+  if (sender.inInbox === 0) return null;
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={disabled || archive.isPending}
+      aria-label={`Archive ${emails(sender.inInbox)} from ${sender.name || sender.address}`}
+      title="Archive their mail in the inbox, without unsubscribing"
+      onClick={() => archive.mutate()}
+    >
+      <Archive /> Archive {sender.inInbox}
+    </Button>
+  );
 }
 
 type Manual = Extract<UnsubscribeResult, { status: 'manual' }>;
@@ -212,6 +257,7 @@ function QueueRow({ sender }: { sender: QueueSender }) {
           <Button size="sm" variant="outline" disabled={busy} onClick={() => snooze.mutate()}>
             Snooze 30 days
           </Button>
+          <ArchiveSenderButton sender={sender} disabled={busy} />
         </div>
       )}
     </li>
@@ -280,6 +326,7 @@ function Decided({ senders }: { senders: DecidedSender[] }) {
               <div className="truncate font-medium">{sender.name || sender.address}</div>
               <div className="truncate text-xs text-muted-foreground">{decisionText(sender)}</div>
             </div>
+            <ArchiveSenderButton sender={sender} />
             <Button
               variant="ghost"
               size="sm"
@@ -309,7 +356,7 @@ export function UnsubscribePage() {
         <h1 className="text-lg font-semibold">Unsubscribe</h1>
         <p className="text-sm text-muted-foreground">
           Senders from the last 90 days of your inbox, most unread first. Nothing happens until you
-          tap, and unsubscribing archives their mail too.
+          tap. Unsubscribing archives their mail too; Archive clears it without unsubscribing.
         </p>
       </div>
 

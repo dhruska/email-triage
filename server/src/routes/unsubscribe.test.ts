@@ -179,6 +179,30 @@ describe('unsubscribing', () => {
   });
 });
 
+describe('archiving without unsubscribing', () => {
+  it('archives the sender’s inbox mail and leaves them in the queue', async () => {
+    const ids = await idsFrom(WEEKLY);
+    const before = (await queue()).queue.find((s: { address: string }) => s.address === WEEKLY);
+    expect(before.inInbox).toBe(ids.length);
+
+    const response = await post('/api/unsubscribe/archive', { address: WEEKLY });
+    expect(response.json()).toEqual({ archived: expect.arrayContaining(ids) });
+    for (const id of ids) expect(mailbox.labels(id)).not.toContain('INBOX');
+    expect(sent).toEqual([]);
+
+    const after = await queue();
+    expect(after.queue.find((s: { address: string }) => s.address === WEEKLY)).toMatchObject({
+      inInbox: 0,
+    });
+    expect(after.decided).toEqual([]);
+  });
+
+  it('says when it has no recent mail from the sender', async () => {
+    const response = await post('/api/unsubscribe/archive', { address: 'nobody@example.com' });
+    expect(response.statusCode).toBe(404);
+  });
+});
+
 describe('keep, snooze and undo', () => {
   it('keeps a sender out of the queue for good', async () => {
     await post('/api/unsubscribe/keep', { address: GADGETS });
