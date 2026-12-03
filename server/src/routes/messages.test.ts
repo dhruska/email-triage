@@ -37,7 +37,7 @@ const idOf = async (subject: string) =>
 describe('GET /api/messages', () => {
   it('lists the inbox newest first, with counts by category', async () => {
     const body = (await list()).json();
-    expect(body.messages).toHaveLength(mailbox.size);
+    expect(body.messages).toHaveLength(mailbox.inboxSize);
     expect(body.messages[0]).toMatchObject({
       subject: 'Dinner Saturday?',
       fromName: 'Jordan Lee',
@@ -46,7 +46,19 @@ describe('GET /api/messages', () => {
       hasUnsubscribe: false,
     });
     expect(body.messages[0]).not.toHaveProperty('listUnsubscribe');
-    expect(body.counts).toMatchObject({ newsletters: 10, security: 3, unsorted: 7 });
+    // The hike conversation's two emails count once.
+    expect(body.counts).toMatchObject({ newsletters: 10, security: 3, unsorted: 8 });
+  });
+
+  it('counts conversations, not emails', async () => {
+    const before = (await list()).json();
+    const hike = before.messages.filter((m: { threadId: string }) => m.threadId === 'thread-hike');
+    expect(hike).toHaveLength(2);
+    const key = hike[0].category ?? 'unsorted';
+    const emailsInCategory = before.messages.filter(
+      (m: { category: string | null }) => (m.category ?? 'unsorted') === key,
+    ).length;
+    expect(before.counts[key]).toBe(emailsInCategory - 1);
   });
 
   it('filters by category, including Unsorted', async () => {
@@ -65,14 +77,15 @@ describe('GET /api/messages', () => {
 describe('archiving', () => {
   it('archives in Gmail and takes the mail out of the inbox list, and Undo puts it back', async () => {
     const ids = [await idOf('Ends tonight: 30% off everything'), await idOf('Your weekly digest')];
+    const inbox = mailbox.inboxSize;
     const archived = await post('/api/messages/archive', { ids });
     expect(archived.json()).toEqual({ archived: 2 });
     for (const id of ids) expect(mailbox.labels(id)).not.toContain('INBOX');
-    expect((await list()).json().messages).toHaveLength(mailbox.size - 2);
+    expect((await list()).json().messages).toHaveLength(inbox - 2);
 
     await post('/api/messages/unarchive', { ids });
     for (const id of ids) expect(mailbox.labels(id)).toContain('INBOX');
-    expect((await list()).json().messages).toHaveLength(mailbox.size);
+    expect((await list()).json().messages).toHaveLength(mailbox.inboxSize);
   });
 
   it('refuses bad IDs and empty or oversized selections', async () => {
@@ -102,37 +115,71 @@ describe('changing a category by hand', () => {
 });
 
 describe('reading', () => {
+  const thread = (id: string) => app.inject({ method: 'GET', url: `/api/messages/${id}/thread` });
+
   it('fetches the email live from Gmail, marks it read there, and isn’t cached', async () => {
     const id = await idOf('Acme Weekly: 5 ideas for a cozy winter');
-    const response = await app.inject({ method: 'GET', url: `/api/messages/${id}` });
+    const response = await thread(id);
     expect(response.statusCode).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
-    expect(response.json()).toMatchObject({
+    const [email] = response.json().emails;
+    expect(response.json().emails).toHaveLength(1);
+    expect(email).toMatchObject({
+      id,
       subject: 'Acme Weekly: 5 ideas for a cozy winter',
       fromName: 'Acme Weekly',
       text: null,
       hasEmbeddedImages: false,
+      unread: true,
+      inInbox: true,
+      sent: false,
     });
-    expect(response.json().html).toContain('tracker.example.com/pixel.gif');
+    expect(email.html).toContain('tracker.example.com/pixel.gif');
+    expect(email).not.toHaveProperty('labelIds');
 
     expect(mailbox.labels(id)).not.toContain('UNREAD');
     expect((await db.select().from(messages).where(eq(messages.id, id)))[0]?.unread).toBe(false);
-    expect(mailbox.requests.some((r) => r.includes(`${id}?format=full`))).toBe(true);
+    expect(mailbox.requests.some((r) => /threads\/[^?]+\?format=full/.test(r))).toBe(true);
   });
 
-  it('doesn’t ask Gmail to mark an already-read email read', async () => {
+  it('shows the whole conversation oldest first, with your replies, and marks it all read', async () => {
+    const answer = await idOf('Re: Hike Sunday?');
+    const response = await thread(answer);
+    const emails = response.json().emails;
+    expect(
+      emails.map((e: { subject: string; sent: boolean; inInbox: boolean; unread: boolean }) => [
+        e.subject,
+        e.sent,
+        e.inInbox,
+        e.unread,
+      ]),
+    ).toEqual([
+      ['Hike Sunday?', false, true, false],
+      ['Re: Hike Sunday?', true, false, false],
+      ['Re: Hike Sunday?', false, true, true],
+    ]);
+    expect(emails[1].text).toBe('I’m in. What time?');
+    expect(mailbox.labels(answer)).not.toContain('UNREAD');
+  });
+
+  it('doesn’t ask Gmail to mark an already-read conversation read', async () => {
     const id = await idOf('Receipt for your Acme order #10482');
     mailbox.requests.length = 0;
-    await app.inject({ method: 'GET', url: `/api/messages/${id}` });
+    await thread(id);
     expect(mailbox.requests.filter((r) => r.includes('odify'))).toEqual([]);
   });
 
   it('says so when the email is gone from Gmail', async () => {
     const id = await idOf('Dinner Saturday?');
     mailbox.remove(id);
-    const response = await app.inject({ method: 'GET', url: `/api/messages/${id}` });
+    const response = await thread(id);
     expect(response.statusCode).toBe(404);
     expect(response.json().message).toBe('That email is no longer in Gmail.');
+  });
+
+  it('says so when the email isn’t one Email Triage knows', async () => {
+    const response = await thread('made-up-id');
+    expect(response.statusCode).toBe(404);
   });
 });
 

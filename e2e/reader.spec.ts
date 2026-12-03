@@ -35,7 +35,7 @@ test('blocks images from the internet until asked, so senders can’t tell it wa
   });
   await page.goto(`/m/${await idOf('Acme Weekly: 5 ideas for a cozy winter')}`);
 
-  const email = page.frameLocator('iframe[title="Email"]');
+  const email = page.frameLocator('iframe[title^="Email"]');
   await expect(email.getByRole('heading', { name: 'Acme Weekly' })).toBeVisible();
   await expect(page.getByText(/Images from the internet are blocked/)).toBeVisible();
   await page.waitForTimeout(500);
@@ -49,7 +49,7 @@ test('blocks images from the internet until asked, so senders can’t tell it wa
 
 test('never lets an email run scripts or reach the app', async ({ page }) => {
   await page.goto(`/m/${await idOf('Acme Weekly: 5 ideas for a cozy winter')}`);
-  const frame = page.locator('iframe[title="Email"]');
+  const frame = page.locator('iframe[title^="Email"]');
   await expect(frame).toHaveAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
   const srcdoc = (await frame.getAttribute('srcdoc')) ?? '';
   expect(srcdoc).toContain("default-src 'none'");

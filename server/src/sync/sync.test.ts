@@ -29,10 +29,10 @@ const row = async (id: string) => (await db.select().from(messages).where(eq(mes
 describe('the first sync', () => {
   it('stores the headers of everything in the inbox, and where Gmail’s history is up to', async () => {
     const result = await sync();
-    expect(result).toEqual({ kind: 'full', fetched: mailbox.size });
+    expect(result).toEqual({ kind: 'full', fetched: mailbox.inboxSize });
 
     const rows = await stored();
-    expect(rows).toHaveLength(mailbox.size);
+    expect(rows).toHaveLength(mailbox.inboxSize);
     const weekly = rows.find((r) => r.subject === 'Acme Weekly: 5 ideas for a cozy winter')!;
     expect(weekly).toMatchObject({
       fromName: 'Acme Weekly',
@@ -49,8 +49,8 @@ describe('the first sync', () => {
     expect(state).toMatchObject({
       account: 'you@example.com',
       fullSyncNeeded: false,
-      backfillTotal: mailbox.size,
-      backfillDone: mailbox.size,
+      backfillTotal: mailbox.inboxSize,
+      backfillDone: mailbox.inboxSize,
     });
     expect(state.historyId).toMatch(/^\d+$/);
     expect(state.backfillFinishedAt).toEqual(NOW);
@@ -59,7 +59,7 @@ describe('the first sync', () => {
   it('reads headers only, never message bodies', async () => {
     await sync();
     const gets = mailbox.requests.filter((r) => /^GET messages\/[^?]+/.test(r));
-    expect(gets.length).toBe(mailbox.size);
+    expect(gets.length).toBe(mailbox.inboxSize);
     for (const get of gets) expect(get).toContain('format=metadata');
     expect(mailbox.requests.join('\n')).not.toMatch(/format=(full|raw)/);
   });

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, countDistinct, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import { CATEGORIES } from '../categories.js';
 import type { Db } from '../db/client.js';
@@ -56,8 +56,9 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
           .where(where)
           .orderBy(desc(messages.receivedAt))
           .limit(limit ?? 500),
+        // Counted by conversation, as Gmail does.
         db
-          .select({ category: messages.category, count: count() })
+          .select({ category: messages.category, count: countDistinct(messages.threadId) })
           .from(messages)
           .where(inInbox)
           .groupBy(messages.category),
@@ -119,25 +120,37 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
   );
 
   app.get<{ Params: { id: string } }>(
-    '/api/messages/:id',
+    '/api/messages/:id/thread',
     { schema: { params: { type: 'object', required: ['id'], properties: { id: messageId } } } },
     async (request, reply) => {
       const { id } = request.params;
-      const content = await withGmail((client) => client.messageContent(id));
-      if (!content) throw new HttpError(404, 'That email is no longer in Gmail.');
-
-      // Opening an email marks it read in Gmail, as the Gmail app does.
       const [row] = await db
-        .select({ unread: messages.unread })
+        .select({ threadId: messages.threadId })
         .from(messages)
         .where(eq(messages.id, id));
-      if (row?.unread !== false) {
-        await withGmail((client) => client.markRead([id]));
-        await db.update(messages).set({ unread: false }).where(eq(messages.id, id));
+      if (!row) throw new HttpError(404, 'That email is no longer in Email Triage.');
+      const thread = await withGmail((client) => client.threadContent(row.threadId));
+      if (!thread || !thread.some((email) => email.id === id)) {
+        throw new HttpError(404, 'That email is no longer in Gmail.');
+      }
+
+      // Opening a conversation marks it read in Gmail, as the Gmail app does.
+      const unread = thread.filter((email) => email.labelIds.includes('UNREAD')).map((e) => e.id);
+      if (unread.length > 0) {
+        await withGmail((client) => client.markRead(unread));
+        await db.update(messages).set({ unread: false }).where(inArray(messages.id, unread));
       }
       // Email content is never cached by the browser or anything in between.
       reply.header('cache-control', 'no-store');
-      return content;
+      return {
+        threadId: row.threadId,
+        emails: thread.map(({ labelIds, ...email }) => ({
+          ...email,
+          unread: labelIds.includes('UNREAD'),
+          inInbox: labelIds.includes('INBOX'),
+          sent: labelIds.includes('SENT'),
+        })),
+      };
     },
   );
 }

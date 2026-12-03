@@ -10,6 +10,7 @@ export const QUOTA_COST = {
   messagesGetMetadata: 20,
   messagesGetFull: 60,
   messagesModify: 5,
+  threadsGetFull: 120,
   messagesBatchModify: 50,
 } as const;
 

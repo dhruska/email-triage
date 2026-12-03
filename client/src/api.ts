@@ -146,6 +146,22 @@ export interface MessageContent {
   attachments: Array<{ filename: string; size: number }>;
 }
 
+/** One email of a conversation, as the conversation view shows it. */
+export interface ThreadEmail extends MessageContent {
+  snippet: string;
+  /** Whether it was unread before the conversation was opened. */
+  unread: boolean;
+  inInbox: boolean;
+  /** Sent by you. */
+  sent: boolean;
+}
+
+export interface Thread {
+  threadId: string;
+  /** Oldest first, including your replies and emails archived earlier. */
+  emails: ThreadEmail[];
+}
+
 export interface SyncStatus {
   account: string | null;
   lastSyncedAt: string | null;
@@ -274,7 +290,7 @@ export const api = {
   logout: () => request<void>('/auth/logout', 'POST'),
   syncStatus: () => request<SyncStatus>('/sync'),
   inbox: () => request<Inbox>('/messages'),
-  message: (id: string) => request<MessageContent>(`/messages/${encodeURIComponent(id)}`),
+  thread: (id: string) => request<Thread>(`/messages/${encodeURIComponent(id)}/thread`),
   archive: (ids: string[]) => request<{ archived: number }>('/messages/archive', 'POST', { ids }),
   unarchive: (ids: string[]) =>
     request<{ unarchived: number }>('/messages/unarchive', 'POST', { ids }),

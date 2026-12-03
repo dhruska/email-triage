@@ -1,6 +1,7 @@
 import { api, type Inbox, type Today } from '@/api';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { conversationCount } from './conversations';
 
 /** Lists that show inbox mail and change when mail is archived, moved or put back. */
 export const MAIL_QUERIES = [['inbox'], ['today']] as const;
@@ -44,22 +45,25 @@ export function useArchive() {
       const before = queryClient.getQueryData<Inbox>(['inbox']);
       const todayBefore = queryClient.getQueryData<Today>(['today']);
       if (before) {
-        const counts = { ...before.counts };
+        // Counts are of conversations: one goes down when none of its emails are left.
+        const messages = before.messages.filter((message) => !gone.has(message.id));
+        const left = new Set(messages.map((message) => message.threadId));
+        const emptied = new Map<string, string>();
         for (const message of before.messages) {
-          if (!gone.has(message.id)) continue;
-          const key = message.category ?? 'unsorted';
-          counts[key] = Math.max(0, (counts[key] ?? 1) - 1);
+          if (gone.has(message.id) && !left.has(message.threadId)) {
+            emptied.set(message.threadId, message.category ?? 'unsorted');
+          }
         }
-        queryClient.setQueryData<Inbox>(['inbox'], {
-          messages: before.messages.filter((message) => !gone.has(message.id)),
-          counts,
-        });
+        const counts = { ...before.counts };
+        for (const key of emptied.values()) counts[key] = Math.max(0, (counts[key] ?? 1) - 1);
+        queryClient.setQueryData<Inbox>(['inbox'], { messages, counts });
       }
       if (todayBefore) queryClient.setQueryData(['today'], todayWithout(todayBefore, gone));
       return { before, todayBefore };
     },
-    onSuccess: (_result, ids) => {
-      toast(ids.length === 1 ? 'Archived' : `Archived ${ids.length}`, {
+    onSuccess: (_result, ids, context) => {
+      const count = conversationCount(ids, context?.before?.messages);
+      toast(count === 1 ? 'Archived' : `Archived ${count}`, {
         action: { label: 'Undo', onClick: () => unarchive.mutate(ids) },
       });
     },

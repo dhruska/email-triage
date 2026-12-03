@@ -1,8 +1,9 @@
-import { api, type MessageSummary } from '@/api';
+import { api } from '@/api';
 import { MessageRow } from '@/components/MessageRow';
 import { MoveToSelect } from '@/components/MoveToSelect';
 import { Button } from '@/components/ui/button';
 import { CATEGORIES, CATEGORY_NAMES, type Category, type Filter } from '@/lib/categories';
+import { groupConversations, type Conversation } from '@/lib/conversations';
 import { useArchive } from '@/lib/useArchive';
 import { useSetCategory } from '@/lib/useSetCategory';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,10 @@ function isFilter(value: string | null): value is Filter {
   return value === 'all' || value === 'unsorted' || CATEGORIES.includes(value as Category);
 }
 
-/** The inbox, grouped by category, with filters, multi-select and swipe to archive. */
+/**
+ * The inbox, one row per conversation, grouped by category, with filters, multi-select and swipe
+ * to archive. Selecting or archiving a conversation covers all its inbox emails.
+ */
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('c');
@@ -32,21 +36,22 @@ export function InboxPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const groups = useMemo(() => {
-    const byKey = new Map<Category | 'unsorted', MessageSummary[]>();
-    for (const message of inbox.data?.messages ?? []) {
-      const key = message.category ?? 'unsorted';
+    const byKey = new Map<Category | 'unsorted', Conversation[]>();
+    for (const conversation of groupConversations(inbox.data?.messages ?? [])) {
+      const key = conversation.category ?? 'unsorted';
       if (filter !== 'all' && key !== filter) continue;
-      byKey.set(key, [...(byKey.get(key) ?? []), message]);
+      byKey.set(key, [...(byKey.get(key) ?? []), conversation]);
     }
     return GROUP_ORDER.flatMap((key) =>
-      byKey.has(key) ? [{ key, messages: byKey.get(key)! }] : [],
+      byKey.has(key) ? [{ key, conversations: byKey.get(key)! }] : [],
     );
   }, [inbox.data, filter]);
 
   const counts = inbox.data?.counts ?? {};
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  const visibleIds = new Set(groups.flatMap((group) => group.messages.map((m) => m.id)));
-  const chosen = [...selected].filter((id) => visibleIds.has(id));
+  const isChosen = (conversation: Conversation) => conversation.ids.every((id) => selected.has(id));
+  const chosenConversations = groups.flatMap((group) => group.conversations.filter(isChosen));
+  const chosen = chosenConversations.flatMap((conversation) => conversation.ids);
 
   function toggle(ids: string[], on: boolean) {
     setSelected((current) => {
@@ -122,8 +127,8 @@ export function InboxPage() {
       )}
 
       {groups.map((group) => {
-        const ids = group.messages.map((m) => m.id);
-        const allChosen = ids.every((id) => selected.has(id));
+        const ids = group.conversations.flatMap((c) => c.ids);
+        const allChosen = group.conversations.every(isChosen);
         const name = CATEGORY_NAMES[group.key];
         return (
           <section key={group.key} aria-label={name} className="mb-4">
@@ -137,19 +142,21 @@ export function InboxPage() {
               />
               <h2 className="text-sm font-semibold">
                 {name}{' '}
-                <span className="font-normal text-muted-foreground tabular-nums">{ids.length}</span>
+                <span className="font-normal text-muted-foreground tabular-nums">
+                  {group.conversations.length}
+                </span>
               </h2>
             </div>
             <ul className="overflow-hidden border-y bg-card sm:mx-4 sm:rounded-lg sm:border">
-              {group.messages.map((message) => (
+              {group.conversations.map((conversation) => (
                 <MessageRow
-                  key={message.id}
-                  message={message}
-                  selected={selected.has(message.id)}
-                  onSelect={(on) => toggle([message.id], on)}
-                  onArchive={() => archiveIds([message.id])}
+                  key={conversation.threadId}
+                  conversation={conversation}
+                  selected={isChosen(conversation)}
+                  onSelect={(on) => toggle(conversation.ids, on)}
+                  onArchive={() => archiveIds(conversation.ids)}
                   onAccept={(category) =>
-                    setCategory.mutate({ ids: [message.id], category, learn: false })
+                    setCategory.mutate({ ids: conversation.ids, category, learn: false })
                   }
                 />
               ))}
@@ -173,7 +180,7 @@ export function InboxPage() {
             >
               <X />
             </Button>
-            <span className="text-sm tabular-nums">{chosen.length} selected</span>
+            <span className="text-sm tabular-nums">{chosenConversations.length} selected</span>
             <MoveToSelect
               className="ml-auto"
               onChange={(category) => {
@@ -182,7 +189,7 @@ export function InboxPage() {
               }}
             />
             <Button onClick={() => archiveIds(chosen)}>
-              <Archive /> Archive {chosen.length}
+              <Archive /> Archive {chosenConversations.length}
             </Button>
           </div>
         </div>

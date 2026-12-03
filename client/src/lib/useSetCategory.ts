@@ -5,6 +5,7 @@ import { CATEGORY_NAMES } from '@/lib/categories';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createElement } from 'react';
 import { toast } from 'sonner';
+import { conversationCount } from './conversations';
 import { refreshMail } from './useArchive';
 
 interface Move {
@@ -15,9 +16,9 @@ interface Move {
 }
 
 /**
- * Puts mail in a category by hand. Rules and the model leave it there from then on. When the
- * moved mail is all from one sender, it offers to do the same next time (unless `learn` is false,
- * as when accepting the model's own guess).
+ * Puts mail in a category by hand, with the rest of its conversation. Rules and the model leave it
+ * there from then on. When the moved mail is all from one sender, it offers to do the same next
+ * time (unless `learn` is false, as when accepting the model's own guess).
  */
 export function useSetCategory() {
   const queryClient = useQueryClient();
@@ -44,7 +45,8 @@ export function useSetCategory() {
         return;
       }
       const where = CATEGORY_NAMES[category ?? 'unsorted'];
-      toast(ids.length === 1 ? `Moved to ${where}` : `Moved ${ids.length} to ${where}`);
+      const count = conversationCount(ids, queryClient.getQueryData<Inbox>(['inbox'])?.messages);
+      toast(count === 1 ? `Moved to ${where}` : `Moved ${count} to ${where}`);
     },
     onError: (error, _variables, context) => {
       if (context?.before) queryClient.setQueryData(['inbox'], context.before);

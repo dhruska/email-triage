@@ -1,4 +1,4 @@
-import type { MessageSummary } from '@/api';
+import type { Conversation } from '@/lib/conversations';
 import { cn } from '@/lib/utils';
 import { shortTime } from '@/lib/time';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { Link } from 'react-router';
 const SWIPE_TO_ARCHIVE = 0.35;
 
 interface Props {
-  message: MessageSummary;
+  conversation: Conversation;
   selected: boolean;
   onSelect: (selected: boolean) => void;
   onArchive: () => void;
@@ -20,9 +20,15 @@ interface Props {
   onAccept?: (category: Category) => void;
 }
 
-/** One email in the inbox. On a touch screen, swipe it either way to archive. */
-export function MessageRow({ message, selected, onSelect, onArchive, onAccept }: Props) {
-  const guess = message.category === null ? message.modelCategory : null;
+/**
+ * One conversation in the inbox: its newest email, and how many it has. On a touch screen, swipe
+ * it either way to archive the whole conversation.
+ */
+export function MessageRow({ conversation, selected, onSelect, onArchive, onAccept }: Props) {
+  const message = conversation.newest;
+  const count = conversation.messages.length;
+  const subject = conversation.subject || '(no subject)';
+  const guess = conversation.category === null ? message.modelCategory : null;
   const [offset, setOffset] = useState(0);
   const swipe = useRef<{ x: number; y: number; width: number; active: boolean } | null>(null);
   const swiped = useRef(false);
@@ -89,7 +95,7 @@ export function MessageRow({ message, selected, onSelect, onArchive, onAccept }:
         <input
           type="checkbox"
           className="mt-1 size-4 shrink-0 accent-[var(--primary)]"
-          aria-label={`Select “${message.subject || '(no subject)'}”`}
+          aria-label={`Select “${subject}”`}
           checked={selected}
           onChange={(event) => onSelect(event.target.checked)}
         />
@@ -101,21 +107,29 @@ export function MessageRow({ message, selected, onSelect, onArchive, onAccept }:
           }}
         >
           <div className="flex items-baseline gap-2">
-            {message.unread && (
+            {conversation.unread && (
               <span
                 className="size-2 shrink-0 self-center rounded-full bg-unread"
                 aria-label="Unread"
               />
             )}
-            <span className={cn('truncate', message.unread ? 'font-semibold' : 'font-medium')}>
-              {message.fromName || message.fromAddress}
+            <span className={cn('truncate', conversation.unread ? 'font-semibold' : 'font-medium')}>
+              {conversation.senders.join(', ')}
             </span>
+            {count > 1 && (
+              <span
+                className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                aria-label={`${count} emails`}
+              >
+                {count}
+              </span>
+            )}
             <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
               {shortTime(message.receivedAt)}
             </span>
           </div>
-          <div className={cn('truncate text-sm', message.unread && 'font-medium')}>
-            {message.subject || '(no subject)'}
+          <div className={cn('truncate text-sm', conversation.unread && 'font-medium')}>
+            {subject}
           </div>
           {/* The model's summary when it has read the email; Gmail's snippet otherwise. */}
           <div className="truncate text-sm text-muted-foreground">
@@ -125,7 +139,7 @@ export function MessageRow({ message, selected, onSelect, onArchive, onAccept }:
         <button
           type="button"
           className="mt-0.5 rounded-md p-1.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 max-md:hidden"
-          aria-label={`Archive “${message.subject || '(no subject)'}”`}
+          aria-label={`Archive “${subject}”`}
           title="Archive"
           onClick={onArchive}
         >

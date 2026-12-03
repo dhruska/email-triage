@@ -123,6 +123,7 @@ const SAMPLES: Array<[number, Omit<FakeMessageInput, 'receivedAt'>]> = [
     26,
     {
       from: 'Sam Rivera <sam.rivera@example.org>',
+      threadId: 'thread-photos',
       subject: 'Re: photos from the trip',
       text: 'These came out great! Sending the rest tonight.',
     },
@@ -152,6 +153,37 @@ const SAMPLES: Array<[number, Omit<FakeMessageInput, 'receivedAt'>]> = [
       html: '<p>Join us for three hikes this month.</p>',
       labels: ['INBOX', 'CATEGORY_SOCIAL'],
       headers: unsubscribe('trailclub'),
+    },
+  ],
+  // A conversation: a question, your reply (sent, so never in the inbox), and the answer.
+  [
+    43,
+    {
+      from: 'Alex Kim <alex.kim@example.com>',
+      threadId: 'thread-hike',
+      subject: 'Re: Hike Sunday?',
+      text: '8am at the trailhead. I’ll bring coffee.\n\nAlex',
+    },
+  ],
+  [
+    44,
+    {
+      from: 'You <you@example.com>',
+      to: 'Alex Kim <alex.kim@example.com>',
+      threadId: 'thread-hike',
+      subject: 'Re: Hike Sunday?',
+      labels: ['SENT'],
+      text: 'I’m in. What time?',
+    },
+  ],
+  [
+    45,
+    {
+      from: 'Alex Kim <alex.kim@example.com>',
+      threadId: 'thread-hike',
+      subject: 'Hike Sunday?',
+      labels: ['INBOX'],
+      text: 'Want to do the ridge trail Sunday morning?\n\nAlex',
     },
   ],
   [
@@ -189,6 +221,18 @@ const SAMPLES: Array<[number, Omit<FakeMessageInput, 'receivedAt'>]> = [
       subject: 'Reset your password',
       text: 'Someone asked to reset your Acme password. If it wasn’t you, ignore this email.',
       headers: { 'Auto-Submitted': 'auto-generated' },
+    },
+  ],
+  // What Sam's reply above was answering: sent by you, so it's only in the conversation.
+  [
+    75,
+    {
+      from: 'You <you@example.com>',
+      to: 'Sam Rivera <sam.rivera@example.org>',
+      threadId: 'thread-photos',
+      subject: 'photos from the trip',
+      labels: ['SENT'],
+      text: 'Here are the photos! Let me know if you want the full-size ones.',
     },
   ],
   [

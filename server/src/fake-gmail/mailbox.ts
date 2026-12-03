@@ -137,6 +137,11 @@ export class FakeMailbox {
     return this.mail.size;
   }
 
+  /** How many messages are in the inbox; sent mail isn't. */
+  get inboxSize() {
+    return [...this.mail.values()].filter((m) => m.labelIds.has('INBOX')).length;
+  }
+
   private record(message: StoredMessage) {
     this.historyId += 1;
     this.history.push({ id: this.historyId, messageId: message.id, threadId: message.threadId });
@@ -230,6 +235,21 @@ export class FakeMailbox {
       return json(
         this.resource(message, params.get('format') ?? 'full', params.getAll('metadataHeaders')),
       );
+    }
+
+    const thread = /^threads\/([^/]+)$/.exec(path);
+    if (request.method === 'GET' && thread) {
+      const threadId = decodeURIComponent(thread[1]!);
+      const emails = this.sorted()
+        .filter((m) => m.threadId === threadId)
+        .reverse();
+      if (emails.length === 0) return apiError(404, 'Requested entity was not found.', 'notFound');
+      const format = params.get('format') ?? 'full';
+      return json({
+        id: threadId,
+        historyId: String(this.historyId),
+        messages: emails.map((m) => this.resource(m, format, params.getAll('metadataHeaders'))),
+      });
     }
 
     const modify = /^messages\/([^/]+)\/modify$/.exec(path);

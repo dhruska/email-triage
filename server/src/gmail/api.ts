@@ -46,6 +46,12 @@ export interface UnsubscribeHeaders {
   dkimSignatures: string[];
 }
 
+/** One email of a conversation, for reading, with its labels (such as UNREAD, INBOX, SENT). */
+export interface ThreadEmail extends MessageContent {
+  snippet: string;
+  labelIds: string[];
+}
+
 export interface InboxMessage {
   id: string;
   subject: string;
@@ -301,6 +307,32 @@ export function createGmailClient(auth: OAuth2Client, options: GmailClientOption
           api.users.messages.get({ userId: 'me', id, format: 'full' }),
         );
         return readContent(data);
+      } catch (error) {
+        if (googleErrorDetails(error).status === 404) return null;
+        throw gmailError(error);
+      }
+    },
+
+    /**
+     * A whole conversation for reading, oldest first, including your replies and emails archived
+     * earlier, or null if it no longer exists. Drafts and trashed emails are left out. Never stored.
+     */
+    async threadContent(threadId: string): Promise<ThreadEmail[] | null> {
+      try {
+        const data = await rawCall(QUOTA_COST.threadsGetFull, () =>
+          api.users.threads.get({ userId: 'me', id: threadId, format: 'full' }),
+        );
+        return (data.messages ?? [])
+          .filter((message) => {
+            const labels = message.labelIds ?? [];
+            return !labels.includes('TRASH') && !labels.includes('DRAFT');
+          })
+          .map((message) => ({
+            ...readContent(message),
+            snippet: decodeSnippet(message.snippet ?? ''),
+            labelIds: message.labelIds ?? [],
+          }))
+          .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
       } catch (error) {
         if (googleErrorDetails(error).status === 404) return null;
         throw gmailError(error);

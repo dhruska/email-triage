@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { isCategory } from '../categories.js';
 import { messages, senderRules, syncState, vipSenders } from '../db/schema.js';
@@ -7,6 +7,7 @@ import {
   decideCategory,
   initialClassifyStatus,
   OWN_RULES,
+  type Decision,
   type ModelOpinion,
 } from '../rules/decide.js';
 import { applyRules, type RuleSettings } from '../rules/rules.js';
@@ -54,7 +55,7 @@ export async function loadSortSettings(db: Db): Promise<SortSettings> {
 }
 
 /** The model's stored opinion of a message, if it has read it. */
-function storedOpinion(row: {
+export function storedOpinion(row: {
   modelCategory: string | null;
   confidence: number | null;
 }): ModelOpinion | null {
@@ -146,32 +147,86 @@ export async function saveMessage(
         leftInboxAt: sql`case when excluded.in_inbox then null when ${messages.inInbox} then excluded.synced_at else ${messages.leftInboxAt} end`,
       },
     });
+  await settleThreads(db, [headers.threadId], sort);
+}
+
+type StoredMessage = typeof messages.$inferSelect;
+
+/** A conversation's category: every email in a thread is in the same one. */
+export interface ThreadDecision extends Omit<Decision, 'setBy'> {
+  setBy: Decision['setBy'] | 'user';
 }
 
 /**
- * Sorts stored mail again, after the rules or the user's settings change. Keeps hand choices, and
- * uses what the model already said rather than asking it again.
+ * Which category a conversation is in, from its emails (any order):
+ *
+ * 1. A category chosen by hand covers the whole conversation, replies included. If emails were
+ *    moved separately before conversations shared a category, the newest choice counts.
+ * 2. Otherwise the newest email that has been sorted decides: by the user's own rules, the model
+ *    when it was sure enough, or a built-in rule. An email still waiting for the model, or that
+ *    the model wasn't sure about and no rule matched, doesn't move the conversation.
+ * 3. If none has been sorted yet, the newest email waiting for the model decides for now, by its
+ *    built-in rule; otherwise the conversation is Unsorted.
  */
-export async function resortStoredMessages(db: Db) {
-  const sort = await loadSortSettings(db);
+export function threadDecision(emails: StoredMessage[], sort: SortSettings): ThreadDecision {
+  const newestFirst = [...emails].sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+  const byHand = newestFirst.find((email) => email.categorySetBy === 'user');
+  if (byHand) {
+    return {
+      category: isCategory(byHand.category) ? byHand.category : null,
+      rule: null,
+      setBy: 'user',
+    };
+  }
+
+  const own = newestFirst.map((email) => ({
+    email,
+    decision: decideCategory(
+      applyRules(email, sort),
+      storedOpinion(email),
+      sort.confidenceThreshold,
+    ),
+  }));
+  const settled = own.find(
+    ({ email, decision }) =>
+      decision.category !== null &&
+      (email.classifyStatus !== 'pending' || OWN_RULES.has(decision.rule ?? '')),
+  );
+  const provisional = own.find(({ decision }) => decision.category !== null);
+  return (settled ?? provisional)?.decision ?? { category: null, rule: null, setBy: null };
+}
+
+/**
+ * Puts every email in these conversations in its conversation's category (threadDecision). Run
+ * after anything that sorts mail. Returns how many emails changed category.
+ */
+export async function settleThreads(
+  db: Db,
+  threadIds: Iterable<string> | 'all',
+  sort?: SortSettings,
+): Promise<number> {
+  const ids = threadIds === 'all' ? null : [...new Set(threadIds)];
+  if (ids?.length === 0) return 0;
+  const settings = sort ?? (await loadSortSettings(db));
   const rows = await db
     .select()
     .from(messages)
-    .where(or(isNull(messages.categorySetBy), ne(messages.categorySetBy, 'user')));
+    .where(ids ? inArray(messages.threadId, ids) : undefined)
+    .orderBy(messages.threadId, desc(messages.receivedAt));
+
+  const threads = new Map<string, StoredMessage[]>();
+  for (const row of rows) threads.set(row.threadId, [...(threads.get(row.threadId) ?? []), row]);
+
   let changed = 0;
-  for (const row of rows) {
-    const decision = decideCategory(
-      applyRules(row, sort),
-      storedOpinion(row),
-      sort.confidenceThreshold,
+  for (const emails of threads.values()) {
+    const decision = threadDecision(emails, settings);
+    const stale = emails.filter(
+      (email) =>
+        email.category !== decision.category ||
+        email.categoryRule !== decision.rule ||
+        email.categorySetBy !== decision.setBy,
     );
-    if (
-      decision.category === row.category &&
-      decision.rule === row.categoryRule &&
-      decision.setBy === row.categorySetBy
-    ) {
-      continue;
-    }
+    if (stale.length === 0) continue;
     await db
       .update(messages)
       .set({
@@ -181,22 +236,44 @@ export async function resortStoredMessages(db: Db) {
       })
       .where(
         and(
-          eq(messages.id, row.id),
-          or(isNull(messages.categorySetBy), ne(messages.categorySetBy, 'user')),
+          inArray(
+            messages.id,
+            stale.map((email) => email.id),
+          ),
+          // A hand choice made since these rows were read wins; it settles its own thread.
+          decision.setBy === 'user'
+            ? undefined
+            : or(isNull(messages.categorySetBy), ne(messages.categorySetBy, 'user')),
         ),
       );
-    changed += 1;
+    changed += stale.filter((email) => email.category !== decision.category).length;
   }
   return changed;
 }
 
-/** Puts a message in a category by hand (null for Unsorted). Rules won't change it after this. */
+/**
+ * Sorts stored mail again, after the rules or the user's settings change. Keeps hand choices, and
+ * uses what the model already said rather than asking it again. Returns how many emails moved.
+ */
+export async function resortStoredMessages(db: Db) {
+  return settleThreads(db, 'all');
+}
+
+/**
+ * Puts conversations in a category by hand (null for Unsorted): every email in the threads of
+ * these messages, archived ones too. Rules and the model won't change them after this, and later
+ * replies join the same category.
+ */
 export async function setCategoryByHand(db: Db, ids: string[], category: string | null) {
   if (ids.length === 0) return;
+  const threads = db
+    .select({ threadId: messages.threadId })
+    .from(messages)
+    .where(inArray(messages.id, ids));
   await db
     .update(messages)
     .set({ category, categoryRule: null, categorySetBy: 'user' })
-    .where(inArray(messages.id, ids));
+    .where(or(inArray(messages.id, ids), inArray(messages.threadId, threads)));
 }
 
 /** The IDs of messages currently stored as in the inbox. */

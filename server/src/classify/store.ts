@@ -6,7 +6,7 @@ import type { Classification, RecruiterDetails } from '../model/classification.j
 import type { LearnedExample } from '../model/prompt.js';
 import { decideCategory } from '../rules/decide.js';
 import { applyRules } from '../rules/rules.js';
-import type { SortSettings } from '../sync/store.js';
+import { settleThreads, type SortSettings } from '../sync/store.js';
 
 /** Inbox mail waiting for the model, newest first, so new mail goes ahead of the first-run backlog. */
 export async function nextToClassify(db: Db): Promise<string | null> {
@@ -99,6 +99,8 @@ export async function saveClassification(
         or(isNull(messages.categorySetBy), ne(messages.categorySetBy, 'user')),
       ),
     );
+  // Its conversation follows the newest sorted email.
+  await settleThreads(db, [row.threadId], sort);
 }
 
 /** Learned examples, newest first, for the prompt. */

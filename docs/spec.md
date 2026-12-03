@@ -56,7 +56,7 @@ Use the Gmail API with the `gmail.modify` scope. It can read, label and archive 
 - **Sync:** Every minute, poll `users.history.list` from the last saved `historyId`. If the history has a gap, fall back to a full inbox list. No Pub/Sub needed.
 - **Backfill:** On first run, the model reads the inbox mail that rules couldn't sort, plus mail rules put in Needs you, Bills, Security or Receipts (for summaries and flags). The rest keeps its rule category. Nothing scans All Mail: the unsubscribe queue counts only mail the app has stored, which is everything that has reached the inbox since the first sync.
 - **Shows up in Gmail:** Archiving removes the `INBOX` label and reading removes `UNREAD`. Archives made in Gmail come back in the next sync. Categories live in the app; copying them to Gmail as labels (`Triage/Recruiter` and so on) is a possible later option.
-- **Reading:** Opening an email fetches the full message from Gmail and shows it in a sandboxed frame. Remote images are blocked by default to stop tracking pixels. Opening an email marks it read in Gmail, as the Gmail app does.
+- **Reading:** Opening an email shows its whole conversation, fetched live from Gmail in one request: every email in the thread, oldest first, including your replies and emails archived earlier (drafts and trash left out). The email you opened, unread ones and the newest start open, and the rest are one line until tapped. Each shows in its own sandboxed frame. Remote images are blocked by default to stop tracking pixels. Opening a conversation marks it read in Gmail, as the Gmail app does.
 
 ### Quota and cost
 
@@ -65,13 +65,14 @@ Free. Every Google Cloud project starts on the Standard Tier, which costs nothin
 | Call                      | Units | Typical use                                               |
 | ------------------------- | ----- | --------------------------------------------------------- |
 | `history.list`            | 2     | Check for new mail once a minute                          |
-| `messages.get` (full)     | 60    | Classify a new email, or open one to read                 |
+| `messages.get` (full)     | 60    | Classify a new email                                      |
+| `threads.get` (full)      | 120   | Open a conversation to read                               |
 | `messages.get` (metadata) | 20    | Sync, and checking headers before a one-click unsubscribe |
 | `messages.modify`         | 5     | Archive or label one email                                |
 
 Day-to-day use stays far under the limit. The first backfill doesn't: 5,000 inbox emails is about 300,000 units. The worker therefore:
 
-- runs a rate limiter capped at about 5,000 units a minute, leaving room for the web app's live reads (about 80 full fetches a minute)
+- runs a rate limiter capped at about 5,000 units a minute, leaving room for the web app's live reads (about 7 conversations a minute)
 - backs off exponentially and retries on HTTP 429
 - shows backfill progress in the UI
 
@@ -100,7 +101,8 @@ Each email gets one category plus a few flags. Rules sort what they can, and the
 1. **Rules:** Gmail's spam label, the user's VIP list and sender rules they've taught it, then built-in header and subject rules (`List-Unsubscribe`, bulk headers, Gmail's tabs, common receipt, order, bill and security subjects).
 2. **Local model:** after the first run, every new email except mail Gmail put in Spam. Its input is the sender, subject, date and plain-text body, with quoted replies and signatures removed, cut to about 4,000 characters. Its output is JSON that has to match a schema (Ollama's structured output).
 3. **Who decides:** the user's own rules (VIPs, sender rules) and Gmail's spam label always decide the category. Otherwise the model decides when its confidence is at or above the threshold (0.7, a setting); below it, a built-in rule's category stands, and mail no rule matched goes to an Unsorted list to be labeled by hand, with the model's guess offered as one tap. The model adds a summary and flags either way.
-4. **Learning:** when the user changes a category, the app offers "always for this sender" (a rule) or saves the email as a prompt example. An example holds the sender, subject, Gmail's snippet and the category, never the body. Learned examples are stored in the database, never in the repo.
+4. **Conversations:** every email in a Gmail thread is in the same category. A category chosen by hand covers the whole conversation, including later replies. Otherwise the newest email that has been sorted decides for all of it: by the user's own rules, the model when it's sure enough, or a built-in rule. A reply still waiting for the model, or one the model wasn't sure about that no rule matched, doesn't move the conversation.
+5. **Learning:** when the user changes a category, the app offers "always for this sender" (a rule) or saves the email as a prompt example. An example holds the sender, subject, Gmail's snippet and the category, never the body. Learned examples are stored in the database, never in the repo.
 
 The model never triggers an action, so an email that tries to talk it into a category can at worst be mis-sorted. The prompt marks the email as data and tells the model to ignore instructions inside it.
 
@@ -128,7 +130,7 @@ The model never triggers an action, so an email that tries to talk it into a cat
 | Screen            | What it does                                                                                                                                                                                                                                                                             |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Today (home)      | A Priority strip, one-line summaries of "Needs you" mail, and a suggested batch to clear with one "Archive all" button. Worked out live from inbox mail whenever it's opened; nothing is saved. New mail shows in the Inbox as it's sorted                                               |
-| Inbox             | The Gmail inbox grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read                                                                                                                                                                     |
+| Inbox             | The Gmail inbox, one row per conversation, grouped by category: swipe to archive, multi-select to bulk-archive, filter by category, tap to read the conversation. Archiving or moving a conversation covers all its emails, and counts are of conversations                              |
 | Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                               |
 | Recruiter log     | Every Recruiter email, archived ones too, one row per conversation: company, role, level, pay, location, remote or not, and date. Filterable, each row linking to its email, with details correctable by hand. Not a tab: it opens from the Inbox's Recruiter category and from Settings |
 | Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                               |
