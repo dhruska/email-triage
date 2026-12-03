@@ -60,6 +60,25 @@ export function getPushContact(): string {
   return contact;
 }
 
+/**
+ * The launchd label of the job that runs deploy/update.sh, which deploy/install-service.sh gives
+ * the web app. Unset when developing, so Settings' Update button works only on the always-on Mac.
+ */
+export function getUpdaterLabel(): string | undefined {
+  const label = process.env.UPDATER_LABEL?.trim();
+  if (!label) return undefined;
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(label)) {
+    throw new Error('UPDATER_LABEL must be a launchd label, such as com.emailtriage.updater.');
+  }
+  return label;
+}
+
+/**
+ * Where deploy/update.sh records its progress and lock. Tests of the script set it, so they leave
+ * the real app's files alone.
+ */
+export const getUpdateStateDir = () => process.env.UPDATE_STATE_DIR || undefined;
+
 /** Folders that nightly backups go to, separated by colons; see docs/self-hosting.md. */
 export const getBackupDirsSetting = () => process.env.BACKUP_DIRS;
 

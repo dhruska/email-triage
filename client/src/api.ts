@@ -206,6 +206,33 @@ export interface Learned {
   }>;
 }
 
+export interface Commit {
+  commit: string;
+  date: string;
+  title: string;
+}
+
+/** A step deploy/update.sh records. Matches server/src/update/updater.ts. */
+export type UpdateStep =
+  'backup' | 'pull' | 'install' | 'build' | 'migrate' | 'restart' | 'start' | 'rollback';
+
+export interface UpdateInfo {
+  /** False when developing: updating from the app works only on the always-on Mac. */
+  available: boolean;
+  logPath: string | null;
+  current: Commit | null;
+  running: boolean;
+  status: {
+    state: 'running' | 'succeeded' | 'failed';
+    step: UpdateStep;
+    from: string;
+    to: string | null;
+    startedAt: string;
+    finishedAt: string | null;
+    onPreviousVersion: boolean;
+  } | null;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -305,6 +332,10 @@ export const api = {
     request<{ archived: string[] }>('/unsubscribe/archive', 'POST', { address }),
   undoSender: (address: string) =>
     request<{ status: string }>('/unsubscribe/undo', 'POST', { address }),
+  update: () => request<UpdateInfo>('/update'),
+  checkForUpdates: () =>
+    request<{ current: Commit | null; pending: Commit[] }>('/update/check', 'POST'),
+  startUpdate: () => request<{ requestedAt: string }>('/update/start', 'POST'),
   vipSenders: () =>
     request<{ vipSenders: Array<{ match: string; createdAt: string }> }>('/vip-senders'),
   addVipSender: (match: string) => request<{ moved: number }>('/vip-senders', 'POST', { match }),

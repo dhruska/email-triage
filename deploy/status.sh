@@ -26,6 +26,7 @@ check() {
 check "Postgres is running" "$PG_BIN/pg_isready -q"
 check "The web app's service is loaded" "launchctl print gui/$(id -u)/$LABELS.server"
 check "The worker's service is loaded" "launchctl print gui/$(id -u)/$LABELS.worker"
+check "The updater is installed, for Settings' Update button" "launchctl print gui/$(id -u)/$LABELS.updater"
 check "Email Triage answers on port $PORT" "curl -fsS http://127.0.0.1:$PORT/api/hello"
 
 if [[ -z "$PUBLIC_URL" ]]; then

@@ -15,6 +15,8 @@ import { registerSettingsRoutes } from './routes/settings.js';
 import { registerSyncRoutes } from './routes/sync.js';
 import { registerUnsubscribeRoutes, type UnsubscribeRouteOptions } from './routes/unsubscribe.js';
 import { registerVipRoutes } from './routes/vip.js';
+import { registerUpdateRoutes } from './routes/update.js';
+import { createUpdater, type Updater } from './update/updater.js';
 
 interface AppOptions extends AuthOptions {
   /** The clock and time zone the Today page uses; tests fix them. */
@@ -32,6 +34,8 @@ interface AppOptions extends AuthOptions {
   gmail?: LazyGmail;
   /** The built client's folder. In production one server serves both the app and the API. */
   clientDir?: string;
+  /** Settings' Update button. Without one, it's unavailable, as when developing. */
+  updater?: Updater;
 }
 
 /**
@@ -132,6 +136,7 @@ export function buildApp(db: Db, options: AppOptions = {}) {
   );
   registerTodayRoutes(app, db, options.today);
   registerUnsubscribeRoutes(app, db, options.gmail ?? notConnected, options.unsubscribe);
+  registerUpdateRoutes(app, options.updater ?? createUpdater());
 
   if (options.clientDir) serveClient(app, options.clientDir);
 

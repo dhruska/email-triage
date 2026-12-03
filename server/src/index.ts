@@ -9,6 +9,8 @@ import {
   getHost,
   getPublicUrl,
   getSecureCookies,
+  getUpdateStateDir,
+  getUpdaterLabel,
   isProduction,
 } from './env.js';
 import { connectGmail, lazyGmail } from './gmail/connection.js';
@@ -17,6 +19,7 @@ import { createRateLimiter } from './gmail/rate-limiter.js';
 import { fakeOneClick } from './unsubscribe/fake-one-click.js';
 import { createKeychainSecret } from './gmail/keychain.js';
 import { memoryStore, VAPID_ACCOUNT } from './push/keys.js';
+import { createUpdater } from './update/updater.js';
 
 /** The app's live reads share Gmail's per-user quota with the worker, which keeps to 5,000. */
 const APP_UNITS_PER_MINUTE = 900;
@@ -47,6 +50,8 @@ const app = buildApp(db, {
   secureCookies: getSecureCookies(),
   publicUrl: getPublicUrl(),
   extraHosts: [host],
+  // Settings' Update button, on the always-on Mac, where deploy/install-service.sh sets the label.
+  updater: createUpdater({ label: getUpdaterLabel(), stateDir: getUpdateStateDir() }),
   // Production logs only startup, warnings and errors, and serves the built client.
   logRequests: !isProduction(),
   ...(isProduction() && {

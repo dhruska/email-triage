@@ -2,28 +2,18 @@ import { api, type Settings } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { AppVersion } from '@/components/AppVersion';
 import { DeviceNotifications } from '@/components/DeviceNotifications';
 import { MoveToSelect } from '@/components/MoveToSelect';
+import { Section } from '@/components/Section';
 import { CATEGORY_NAMES, type Category } from '@/lib/categories';
 import { timeAgo } from '@/lib/time';
 import { refreshMail } from '@/lib/useArchive';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Plus, X } from 'lucide-react';
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section
-      aria-label={title}
-      className="space-y-3 border-y bg-card p-4 sm:mx-4 sm:rounded-lg sm:border"
-    >
-      <h2 className="font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 const ALERT_SWITCHES = [
   { key: 'alertVip', name: 'VIP senders', help: 'Any email from your VIP senders, below.' },
@@ -649,6 +639,7 @@ export function SettingsPage() {
       )}
       {settings.data && <SettingsForm settings={settings.data} />}
       <Learned />
+      <AppVersion />
     </main>
   );
 }

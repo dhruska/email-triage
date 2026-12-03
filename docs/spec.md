@@ -132,7 +132,7 @@ The model never triggers an action, so an email that tries to talk it into a cat
 | Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                               |
 | Recruiter log     | Every Recruiter email, archived ones too, one row per conversation: company, role, level, pay, location, remote or not, and date. Filterable, each row linking to its email, with details correctable by hand. Not a tab: it opens from the Inbox's Recruiter category and from Settings |
 | Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                               |
-| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, notifications, model, retention                                                                                                                                                                                              |
+| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, notifications, model, retention, and the running version with an Update button                                                                                                                                               |
 
 ## Unsubscribe flow
 
@@ -208,12 +208,12 @@ This is a public repo. Code and generic defaults go here. Anything about a speci
 
 Develop on one machine, and run the app on an always-on Mac. Real mail only ever touches the always-on Mac.
 
-|               | Development machine                                                                   | Always-on Mac                                        |
-| ------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Gmail account | A test Gmail account                                                                  | Your real account                                    |
-| Postgres      | Local dev database                                                                    | Production database                                  |
-| Model         | A smaller model in Ollama, or the always-on Mac's Ollama over Tailscale while testing | The default model, localhost only                    |
-| Deploy        | Commit and push                                                                       | `git pull` and the update script, over Tailscale SSH |
+|               | Development machine                                                                   | Always-on Mac                                          |
+| ------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Gmail account | A test Gmail account                                                                  | Your real account                                      |
+| Postgres      | Local dev database                                                                    | Production database                                    |
+| Model         | A smaller model in Ollama, or the always-on Mac's Ollama over Tailscale while testing | The default model, localhost only                      |
+| Deploy        | Commit and push                                                                       | Settings' Update button, or the update script over SSH |
 
 - **Google Cloud:** one project, owned by the account you'll keep long term. Add both Gmail addresses as test users on the OAuth consent screen.
 - **OAuth client file:** `~/Library/Application Support/Email Triage/client_secret.json` on each machine, never in the repo.

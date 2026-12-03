@@ -7,7 +7,7 @@ When you're done:
 - Postgres, Ollama and Email Triage's two services, the web app and the worker that syncs and sorts Gmail, start on their own whenever you log in to the Mac.
 - Mail is sorted by a local model in Ollama, on this Mac. Email text never goes to a cloud AI service.
 - Email Triage is reachable only on your tailnet, only by you, at its own HTTPS address like `https://mail.your-tailnet.ts.net`, through [Tailscale Services](https://tailscale.com/docs/features/tailscale-services). Nothing is open to your home network or the internet.
-- Updating is one command.
+- Updating is a button in Settings, or one command.
 
 You'll need an Apple silicon Mac on macOS 13 or later with 32 GB of memory or more for the default model, a Tailscale account with this Mac and your other devices on it, a Google Cloud project set up as in [Setting up Google Cloud](google-cloud-setup.md), and about half an hour.
 
@@ -189,12 +189,23 @@ It fetches each of those emails from Gmail, sorts it, and lets it go, printing o
 
 ## Updating
 
+In the app, open **Settings → App version** and select **Check for updates**. It lists what's new on GitHub; **Update now** installs it. It takes a few minutes and shows each step, then the page reloads on the new version.
+
+Or, on the Mac:
+
 ```sh
 cd ~/email-triage
 deploy/update.sh
 ```
 
-It gets the latest code, installs, builds, updates the database, restarts both services and checks them, stopping at the first problem.
+Both do the same thing: back up the database (if backups are set up), get the latest code, install, build, update the database, restart the services and check the app answers. If a step fails, the update goes back to the version it started from and restarts that, so the app stays up, and Settings says which step failed. Database changes run all or nothing, and the backup is there if one ever needs undoing.
+
+The button works by starting a background job, the updater, which `deploy/install-service.sh` installs. The web app can't run the update itself, because updating restarts it. Two things to know:
+
+- **Whatever is on GitHub's main branch is what gets installed.** Anyone who can push to the repo can update this Mac with one press, the same as if you ran `deploy/update.sh` yourself.
+- **The updater reaches GitHub without a Terminal open,** so its access can't depend on a password prompt. A deploy key without a passphrase or the GitHub CLI's saved sign-in both work. If it can't connect, Settings shows Git's message.
+
+Its log is `~/Library/Logs/EmailTriage/com.emailtriage.updater.log`.
 
 ## Backing up
 
@@ -256,4 +267,6 @@ Start with `deploy/status.sh`, which checks each part.
 - **Unsubscribe shows a link instead of unsubscribing**: the app one-clicks only when Gmail confirms the sender signed the unsubscribe headers, and only to a secure public web address. The message says which check failed. Use the link or email it shows, then tap "I've unsubscribed."
 - **Notifications don't arrive**: send a test from Settings. On an iPhone, the app must be opened from its Home Screen icon, and notifications allowed for it under Settings → Notifications. If the test fails, the worker's log says why; a device whose push address stopped working is removed, so turn notifications on again there. If Apple refuses the signature, set `PUSH_CONTACT` in `.env` to a `mailto:` address of yours and restart the services.
 - **Forgot the password**: `npm run set-password` sets a new one and signs out every device.
-- **Stopping Email Triage**: `deploy/uninstall-service.sh` stops and removes both services. Your data stays in Postgres and the Gmail sign-in stays in your Keychain; `deploy/install-service.sh` brings it back.
+- **Update now says the update didn't start**: the updater isn't installed. Run `deploy/update.sh` once on the Mac, which installs it.
+- **An update stopped partway**: Settings says which step, and the end of `~/Library/Logs/EmailTriage/com.emailtriage.updater.log` says why. If it couldn't go back to the previous version either, run `deploy/update.sh` on the Mac and read what it prints.
+- **Stopping Email Triage**: `deploy/uninstall-service.sh` stops and removes the services. Your data stays in Postgres and the Gmail sign-in stays in your Keychain; `deploy/install-service.sh` brings it back.

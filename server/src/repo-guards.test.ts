@@ -142,6 +142,29 @@ describe('requests to addresses from emails go only through the one-click module
   });
 });
 
+describe('other programs run only from known places', () => {
+  it('runs programs only from known places', () => {
+    const runners = sourceFiles().filter((file) =>
+      /^import\s+(?!type\b)[^;]*?from\s+['"](node:)?child_process['"]/m.test(code(file)),
+    );
+    expect(runners.sort()).toEqual(
+      [
+        'server/src/backup.ts', // Postgres's backup tools
+        'server/src/gmail-sign-in.ts', // opens the browser to sign in
+        'server/src/gmail/keychain.ts', // the Keychain's command line tool
+        'server/src/update/updater.ts', // git and launchctl, for Settings' Update button
+      ].sort(),
+    );
+  });
+
+  it('starts the update job only from the updater, with fixed commands', () => {
+    const launchers = sourceFiles().filter((file) => /launchctl/.test(code(file)));
+    expect(launchers).toEqual(['server/src/update/updater.ts']);
+    // The update routes take no input that could reach a command.
+    expect(code('server/src/routes/update.ts')).not.toMatch(/request\.(body|query|params)/);
+  });
+});
+
 describe('the repo holds only made-up email addresses', () => {
   it('uses example.com, example.org, example.net or .example for every address', () => {
     const allowed = /(^|\.)(example\.(com|org|net)|[a-z0-9-]+\.example)$/i;
