@@ -4,11 +4,10 @@ import { CATEGORY_NAMES } from '@/lib/categories';
 import { dueLabel, shortTime } from '@/lib/time';
 import { useArchive } from '@/lib/useArchive';
 import { cn } from '@/lib/utils';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, BellRing, ChevronDown, X } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { Archive, BellRing, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
-import { toast } from 'sonner';
 
 /** The most emails one archive request takes; larger batches go in several. */
 const ARCHIVE_LIMIT = 1000;
@@ -86,27 +85,7 @@ function EmailLink({ message, children }: { message: MessageSummary; children?: 
 }
 
 function PriorityStrip({ alerts }: { alerts: Today['alerts'] }) {
-  const queryClient = useQueryClient();
-  const dismiss = useMutation({
-    mutationFn: api.dismissAlerts,
-    onMutate: async (ids: string[]) => {
-      await queryClient.cancelQueries({ queryKey: ['today'] });
-      const before = queryClient.getQueryData<Today>(['today']);
-      if (before) {
-        queryClient.setQueryData<Today>(['today'], {
-          ...before,
-          alerts: before.alerts.filter((alert) => !ids.includes(alert.id)),
-        });
-      }
-      return { before };
-    },
-    onSuccess: () => toast('Alert dismissed. The email stays in your inbox.'),
-    onError: (error, _ids, context) => {
-      if (context?.before) queryClient.setQueryData(['today'], context.before);
-      toast.error(error.message);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['today'] }),
-  });
+  const archive = useArchive();
 
   return (
     <Section
@@ -132,11 +111,11 @@ function PriorityStrip({ alerts }: { alerts: Today['alerts'] }) {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Dismiss the alert for “${alert.subject || '(no subject)'}”`}
-              title="Dismiss alert"
-              onClick={() => dismiss.mutate([alert.id])}
+              aria-label={`Archive “${alert.subject || '(no subject)'}”`}
+              title="Archive"
+              onClick={() => archive.mutate(alert.conversationIds)}
             >
-              <X />
+              <Archive />
             </Button>
           </li>
         ))}

@@ -1,0 +1,1 @@
+ALTER TABLE "messages" DROP COLUMN "alert_dismissed_at";

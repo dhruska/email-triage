@@ -33,20 +33,17 @@ test('opens on Today, with alerts and their reasons', async ({ page }) => {
   await expect(priority.getByText('Your verification code is 000000')).toHaveCount(0);
 });
 
-test('dismissing an alert keeps the email in the inbox', async ({ page }) => {
+test('archiving from an alert clears it from the inbox, with Undo', async ({ page }) => {
   const id = await idOf('Reset your password');
   await page.goto('/');
   const priority = page.getByRole('region', { name: 'Priority' });
-  await priority
-    .getByRole('button', { name: 'Dismiss the alert for “Reset your password”' })
-    .click();
+  await priority.getByRole('button', { name: 'Archive “Reset your password”' }).click();
   await expect(priority.getByText('Reset your password')).toHaveCount(0);
-  await expect(page.getByText('Alert dismissed. The email stays in your inbox.')).toBeVisible();
+  await expect.poll(() => gmailLabels(id)).not.toContain('INBOX');
 
-  await page.reload();
-  await expect(page.getByRole('region', { name: 'Priority' })).toBeVisible();
-  await expect(page.getByText('Reset your password')).toHaveCount(0);
-  expect(await gmailLabels(id)).toContain('INBOX');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => gmailLabels(id)).toContain('INBOX');
+  await expect(priority.getByText('Reset your password', { exact: true })).toBeVisible();
 });
 
 test('archives the suggested batch except what was unticked, with Undo', async ({ page }) => {

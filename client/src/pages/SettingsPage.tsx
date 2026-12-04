@@ -125,7 +125,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
     <form onSubmit={submit} className="space-y-4">
       <Section title="Priority alerts">
         <p className="text-sm text-muted-foreground">
-          Alerts appear at the top of Today until the email leaves the inbox or you dismiss them.
+          Alerts appear at the top of Today until you archive the email.
         </p>
         <div className="space-y-2.5">
           {ALERT_SWITCHES.map(({ key, name, help }) => (

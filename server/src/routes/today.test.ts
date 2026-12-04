@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { createDb } from '../db/client.js';
@@ -72,17 +71,13 @@ describe('the Today page', () => {
     expect(ids((await today()).alerts)).toEqual([bill]);
   });
 
-  it('drops an alert once it’s dismissed, and keeps the email in Needs you', async () => {
-    const urgent = await add({ category: 'needs_you', priority: true });
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/alerts/dismiss',
-      payload: { ids: [urgent] },
-    });
-    expect(response.json()).toEqual({ dismissed: 1 });
-    const result = await today();
-    expect(result.alerts).toEqual([]);
-    expect(ids(result.needsYou)).toEqual([urgent]);
+  it('gives each alert its conversation’s emails still in the inbox, to archive together', async () => {
+    const earlier = await add({ category: 'needs_you', threadId: 'shared' });
+    await add({ category: 'needs_you', threadId: 'shared', inInbox: false });
+    const urgent = await add({ category: 'needs_you', threadId: 'shared', priority: true });
+    const [alert] = (await today()).alerts;
+    expect(alert).toMatchObject({ id: urgent });
+    expect([...alert.conversationIds].sort()).toEqual([earlier, urgent].sort());
   });
 
   it('leaves out alerts that are turned off', async () => {
@@ -161,7 +156,6 @@ describe('the Today page', () => {
     const [message] = (await today()).suggested[0].messages;
     expect(message).toMatchObject({ id, summary: 'A short summary.', hasUnsubscribe: true });
     expect(message).not.toHaveProperty('listUnsubscribe');
-    expect(message).not.toHaveProperty('alertDismissedAt');
   });
 
   it('is empty for an empty inbox', async () => {
@@ -171,28 +165,5 @@ describe('the Today page', () => {
       suggested: [],
       spam: 0,
     });
-  });
-});
-
-describe('dismissing alerts', () => {
-  it('ignores mail that has left the inbox', async () => {
-    const gone = await add({ inInbox: false, priority: true });
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/alerts/dismiss',
-      payload: { ids: [gone] },
-    });
-    expect(response.json()).toEqual({ dismissed: 0 });
-    const [row] = await db.select().from(messages).where(eq(messages.id, gone));
-    expect(row!.alertDismissedAt).toBeNull();
-  });
-
-  it('refuses a malformed request', async () => {
-    const response = await app.inject({
-      method: 'POST',
-      url: '/api/alerts/dismiss',
-      payload: { ids: ['../etc'] },
-    });
-    expect(response.statusCode).toBe(400);
   });
 });

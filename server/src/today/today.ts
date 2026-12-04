@@ -43,7 +43,6 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
     db
       .select({
         ...summaryColumns,
-        alertDismissedAt: messages.alertDismissedAt,
         extracted: messages.extracted,
       })
       .from(messages)
@@ -59,17 +58,21 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
     recruiterCriteria: criteriaFrom(settings),
   };
 
-  const inbox = rows.map(({ alertDismissedAt, extracted, ...row }) => ({
+  const inbox = rows.map(({ extracted, ...row }) => ({
     ...toSummary(row),
-    reasons: alertDismissedAt
-      ? []
-      : alertsFor(
-          { ...row, recruiter: recruiterDetailsOf(extracted) },
-          alertSettings,
-          today,
-          lastDueDay,
-        ),
+    reasons: alertsFor(
+      { ...row, recruiter: recruiterDetailsOf(extracted) },
+      alertSettings,
+      today,
+      lastDueDay,
+    ),
   }));
+
+  /** Each conversation's emails in the inbox, which archiving its alert clears together. */
+  const inThread = new Map<string, string[]>();
+  for (const message of inbox) {
+    inThread.set(message.threadId, [...(inThread.get(message.threadId) ?? []), message.id]);
+  }
 
   /** Mail that still matters: an alert, the priority flag, or a deadline that hasn't passed. */
   const stillMatters = (message: (typeof inbox)[number]) =>
@@ -93,7 +96,9 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
   ].filter((group) => group.messages.length > 0);
 
   return {
-    alerts: inbox.filter((message) => message.reasons.length > 0),
+    alerts: inbox
+      .filter((message) => message.reasons.length > 0)
+      .map((message) => ({ ...message, conversationIds: inThread.get(message.threadId)! })),
     needsYou: inbox
       .filter((message) => message.category === 'needs_you' && message.reasons.length === 0)
       .map(withoutReasons),

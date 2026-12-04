@@ -6,7 +6,7 @@ import type { AppSettings } from '../settings.js';
 /*
  * The Priority strip: which inbox mail deserves an alert, and why. Worked out live from what's
  * stored, so changing a setting changes the strip at once. An alert lasts until the email leaves
- * the inbox or is dismissed; reading it doesn't clear it.
+ * the inbox; reading it doesn't clear it.
  */
 
 export type AlertReason = 'vip' | 'security' | 'bill-due' | 'priority' | 'recruiter-match';

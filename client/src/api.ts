@@ -76,7 +76,8 @@ export type UnsubscribeResult =
     };
 
 export interface Today {
-  alerts: Array<MessageSummary & { reasons: AlertReason[] }>;
+  /** `conversationIds`: every email of its conversation still in the inbox, archived together. */
+  alerts: Array<MessageSummary & { reasons: AlertReason[]; conversationIds: string[] }>;
   needsYou: MessageSummary[];
   suggested: Array<{ category: SuggestedCategory; messages: MessageSummary[] }>;
   spam: number;
@@ -308,8 +309,6 @@ export const api = {
     request<{ saved: boolean }>('/examples', 'POST', { messageId }),
   removeExample: (id: number) => request<{ removed: boolean }>('/examples/remove', 'POST', { id }),
   today: () => request<Today>('/today'),
-  dismissAlerts: (ids: string[]) =>
-    request<{ dismissed: number }>('/alerts/dismiss', 'POST', { ids }),
   recruiters: (filters: RecruiterFilters) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {
