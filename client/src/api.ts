@@ -14,7 +14,7 @@ export interface MessageSummary {
   categoryRule: string | null;
   categorySetBy: 'rule' | 'model' | 'user' | null;
   hasUnsubscribe: boolean;
-  /** The local model's one-line summary, when it has read the email. */
+  /** The local model's one-sentence summary, when it has read the email. */
   summary: string | null;
   /** The model's category and how sure it was, kept even when it wasn't sure enough to use. */
   modelCategory: Category | null;

@@ -2,6 +2,7 @@ import type { Conversation } from '@/lib/conversations';
 import { cn } from '@/lib/utils';
 import { shortTime } from '@/lib/time';
 import { Button } from '@/components/ui/button';
+import { MessagePreview } from '@/components/MessagePreview';
 import type { Category } from '@/lib/categories';
 import { CATEGORY_NAMES } from '@/lib/categories';
 import { Archive, Check } from 'lucide-react';
@@ -131,10 +132,7 @@ export function MessageRow({ conversation, selected, onSelect, onArchive, onAcce
           <div className={cn('truncate text-sm', conversation.unread && 'font-medium')}>
             {subject}
           </div>
-          {/* The model's summary when it has read the email; Gmail's snippet otherwise. */}
-          <div className="truncate text-sm text-muted-foreground">
-            {message.summary ?? message.snippet}
-          </div>
+          <MessagePreview message={message} />
         </Link>
         <button
           type="button"

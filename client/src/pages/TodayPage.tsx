@@ -1,4 +1,5 @@
 import { api, type AlertReason, type MessageSummary, type Today } from '@/api';
+import { MessagePreview } from '@/components/MessagePreview';
 import { Button } from '@/components/ui/button';
 import { CATEGORY_NAMES } from '@/lib/categories';
 import { dueLabel, shortTime } from '@/lib/time';
@@ -77,9 +78,7 @@ function EmailLink({ message, children }: { message: MessageSummary; children?: 
         </span>
       </div>
       <div className="truncate text-sm">{message.subject || '(no subject)'}</div>
-      <div className="truncate text-sm text-muted-foreground">
-        {message.summary ?? message.snippet}
-      </div>
+      <MessagePreview message={message} />
     </Link>
   );
 }
