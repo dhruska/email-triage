@@ -64,6 +64,21 @@ function merge(all: Array<RecruiterDetails | null>): RecruiterDetails {
   return merged;
 }
 
+/**
+ * A conversation's recruiter details, from its emails newest first: each field from the newest
+ * email that has it. Details corrected by hand on the newest email are used as they are, gaps
+ * and all. The log and recruiter-match alerts both use this, so they always agree.
+ */
+export function conversationDetails(
+  emails: Array<{ extracted: unknown; recruiterEdited: boolean }>,
+): RecruiterDetails {
+  const newest = emails[0];
+  if (!newest) return { ...EMPTY };
+  return newest.recruiterEdited
+    ? (recruiterDetailsOf(newest.extracted) ?? { ...EMPTY })
+    : merge(emails.map((email) => recruiterDetailsOf(email.extracted)));
+}
+
 export async function recruiterLog(db: Db, criteria: RecruiterCriteria, filters: LogFilters = {}) {
   const rows = await db
     .select({
@@ -87,10 +102,7 @@ export async function recruiterLog(db: Db, criteria: RecruiterCriteria, filters:
 
   const log: LogRow[] = [...threads.values()].map((emails) => {
     const newest = emails[0]!;
-    // Details corrected by hand on the newest email are used as they are, gaps and all.
-    const details = newest.recruiterEdited
-      ? (recruiterDetailsOf(newest.extracted) ?? EMPTY)
-      : merge(emails.map((email) => recruiterDetailsOf(email.extracted)));
+    const details = conversationDetails(emails);
     return {
       threadId: newest.threadId,
       messageId: newest.id,

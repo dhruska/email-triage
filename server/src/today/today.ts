@@ -1,9 +1,10 @@
-import { desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Category } from '../categories.js';
 import type { Db } from '../db/client.js';
 import { messages, unsubscribeSenders, vipSenders } from '../db/schema.js';
 import { summaryColumns, toSummary } from '../messages/summary.js';
-import { criteriaFrom, recruiterDetailsOf } from '../recruiters/criteria.js';
+import { criteriaFrom } from '../recruiters/criteria.js';
+import { conversationDetails } from '../recruiters/log.js';
 import { getAppSettings } from '../settings.js';
 import { alertsFor, type AlertReason } from './alerts.js';
 import { localDate, localTimeZone } from '../dates.js';
@@ -41,10 +42,7 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
       .from(unsubscribeSenders)
       .where(inArray(unsubscribeSenders.status, ['unsubscribed', 'ignoring'])),
     db
-      .select({
-        ...summaryColumns,
-        extracted: messages.extracted,
-      })
+      .select(summaryColumns)
       .from(messages)
       .where(eq(messages.inInbox, true))
       .orderBy(desc(messages.receivedAt)),
@@ -58,14 +56,43 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
     recruiterCriteria: criteriaFrom(settings),
   };
 
-  const inbox = rows.map(({ extracted, ...row }) => ({
+  /*
+   * A recruiter match is judged on the whole conversation, as the recruiter log shows it: pay can
+   * be in the first email and "remote" only in a follow-up. Only the newest Recruiter email in
+   * the inbox carries the alert, so a conversation alerts once.
+   */
+  const recruiterThreads = [
+    ...new Set(rows.filter((row) => row.category === 'recruiter').map((row) => row.threadId)),
+  ];
+  const recruiterEmails =
+    recruiterThreads.length === 0
+      ? []
+      : await db
+          .select({
+            threadId: messages.threadId,
+            extracted: messages.extracted,
+            recruiterEdited: messages.recruiterEdited,
+          })
+          .from(messages)
+          .where(
+            and(eq(messages.category, 'recruiter'), inArray(messages.threadId, recruiterThreads)),
+          )
+          .orderBy(desc(messages.receivedAt));
+  const byThread = new Map<string, typeof recruiterEmails>();
+  for (const email of recruiterEmails) {
+    byThread.set(email.threadId, [...(byThread.get(email.threadId) ?? []), email]);
+  }
+  const alerted = new Set<string>();
+  const recruiterFor = (row: (typeof rows)[number]) => {
+    if (row.category !== 'recruiter' || alerted.has(row.threadId)) return null;
+    alerted.add(row.threadId);
+    return conversationDetails(byThread.get(row.threadId) ?? []);
+  };
+
+  // Rows are newest first, so the first Recruiter email of each conversation is its newest.
+  const inbox = rows.map((row) => ({
     ...toSummary(row),
-    reasons: alertsFor(
-      { ...row, recruiter: recruiterDetailsOf(extracted) },
-      alertSettings,
-      today,
-      lastDueDay,
-    ),
+    reasons: alertsFor({ ...row, recruiter: recruiterFor(row) }, alertSettings, today, lastDueDay),
   }));
 
   /** Each conversation's emails in the inbox, which archiving its alert clears together. */

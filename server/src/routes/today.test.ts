@@ -80,6 +80,88 @@ describe('the Today page', () => {
     expect([...alert.conversationIds].sort()).toEqual([earlier, urgent].sort());
   });
 
+  describe('recruiter matches', () => {
+    const details = (overrides: Record<string, unknown>) => ({
+      recruiter: {
+        company: 'Acme',
+        role: 'Director of Data Platform',
+        level: null,
+        pay: null,
+        location: null,
+        remote: null,
+        ...overrides,
+      },
+    });
+    const pay = { min: null, max: 180_000, currency: 'USD', period: 'year' };
+
+    beforeEach(async () => {
+      await setAppSetting(db, 'recruiterMinPay', 150_000);
+      await setAppSetting(db, 'recruiterLocations', ['Denver']);
+      await setAppSetting(db, 'recruiterRemoteOk', true);
+    });
+
+    it('matches on the whole conversation: pay in the first email, remote in a follow-up', async () => {
+      await add({ category: 'recruiter', threadId: 'role', extracted: details({ pay }) });
+      const followUp = await add({
+        category: 'recruiter',
+        threadId: 'role',
+        extracted: details({ remote: true }),
+      });
+      const result = await today();
+      expect(
+        result.alerts.map((a: { id: string; reasons: string[] }) => [a.id, a.reasons]),
+      ).toEqual([[followUp, ['recruiter-match']]]);
+    });
+
+    it('uses an earlier email’s details even after it’s archived', async () => {
+      await add({
+        category: 'recruiter',
+        threadId: 'role',
+        inInbox: false,
+        extracted: details({ pay }),
+      });
+      const followUp = await add({
+        category: 'recruiter',
+        threadId: 'role',
+        extracted: details({ remote: true }),
+      });
+      expect(ids((await today()).alerts)).toEqual([followUp]);
+    });
+
+    it('alerts once per conversation, on its newest email', async () => {
+      const match = details({ pay, remote: true });
+      await add({ category: 'recruiter', threadId: 'role', extracted: match });
+      const newest = await add({ category: 'recruiter', threadId: 'role', extracted: match });
+      expect(ids((await today()).alerts)).toEqual([newest]);
+    });
+
+    it('matches a conversation where only the first email gives the pay', async () => {
+      // Pay in the first email only, then follow-ups without it.
+      await add({
+        category: 'recruiter',
+        threadId: 'role',
+        extracted: details({
+          pay: { ...pay, min: 180_000 },
+          remote: true,
+          location: 'United States (remote or hybrid)',
+        }),
+      });
+      await add({ category: 'recruiter', threadId: 'role', extracted: details({}) });
+      const newest = await add({
+        category: 'recruiter',
+        threadId: 'role',
+        extracted: details({ remote: true, location: 'United States (Austin hybrid)' }),
+      });
+      expect(ids((await today()).alerts)).toEqual([newest]);
+    });
+
+    it('doesn’t match a conversation that never says where the job is', async () => {
+      await add({ category: 'recruiter', threadId: 'role', extracted: details({ pay }) });
+      await add({ category: 'recruiter', threadId: 'role', extracted: details({}) });
+      expect((await today()).alerts).toEqual([]);
+    });
+  });
+
   it('leaves out alerts that are turned off', async () => {
     await add({ category: 'needs_you', priority: true });
     await setAppSetting(db, 'alertPriority', false);
