@@ -5,8 +5,9 @@ import { senderMatches } from '../rules/rules.js';
 import { parseUnsubscribe } from './header.js';
 
 /*
- * The unsubscribe queue, built only from mail the app already stores: everything that has been in
- * the inbox since the first sync, including mail archived since. Nothing looks at All Mail.
+ * The unsubscribe queue, built only from mail the app already stores. A sender is listed only
+ * while they have mail in the inbox; their counts cover everything stored from the last 90 days,
+ * including mail archived since, so the worst offenders rank first. Nothing looks at All Mail.
  */
 
 export const WINDOW_DAYS = 90;
@@ -39,7 +40,7 @@ export interface QueueSender {
   name: string;
   total: number;
   unread: number;
-  /** Their emails still in the inbox, which Archive would clear. */
+  /** Their emails in the inbox, of any age and with or without an unsubscribe header: what Archive clears. */
   inInbox: number;
   newestAt: Date;
   newestSubject: string;
@@ -67,7 +68,6 @@ export async function senderStats(db: Db, now: Date, address?: string): Promise<
       name: newest<string>(messages.fromName),
       total: sql<number>`count(*)::int`,
       unread: sql<number>`(count(*) filter (where ${messages.unread}))::int`,
-      inInbox: sql<number>`(count(*) filter (where ${messages.inInbox}))::int`,
       newestAt: sql<Date>`max(${messages.receivedAt})`.mapWith(messages.receivedAt),
       newestSubject: newest<string>(messages.subject),
       newestId: newest<string>(messages.id),
@@ -86,7 +86,21 @@ export async function senderStats(db: Db, now: Date, address?: string): Promise<
     .having(
       sql`count(*) filter (where ${messages.category} = 'spam' or 'SPAM' = any(${messages.labelIds})) = 0`,
     );
-  return rows;
+  if (rows.length === 0) return [];
+
+  // Everything Archive would clear: all their inbox mail, whatever its age or headers.
+  const inboxCounts = await db
+    .select({ address: address_, inInbox: sql<number>`count(*)::int` })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.inInbox, true),
+        address === undefined ? undefined : eq(address_, address.toLowerCase()),
+      ),
+    )
+    .groupBy(address_);
+  const inInbox = new Map(inboxCounts.map((row) => [row.address, row.inInbox]));
+  return rows.map((row) => ({ ...row, inInbox: inInbox.get(row.address) ?? 0 }));
 }
 
 const offersOf = (stats: SenderStats) => {
@@ -122,7 +136,8 @@ export async function buildQueue(db: Db, now: Date) {
 
   const queue = stats
     .filter((row) => {
-      if (row.total < MIN_EMAILS || isVip(row.address)) return false;
+      // Only senders with mail in the inbox: the queue is for clearing what's there now.
+      if (row.total < MIN_EMAILS || row.inInbox === 0 || isVip(row.address)) return false;
       const decision = decided.get(row.address);
       if (!decision) return true;
       // A snooze that has ended puts the sender back in the queue.

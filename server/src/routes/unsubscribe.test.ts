@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { createDb } from '../db/client.js';
@@ -75,6 +75,40 @@ describe('the queue', () => {
     // Senders with one email, and anyone without an unsubscribe header, aren't listed.
     expect(addresses(result.queue)).not.toContain('hello@trailclub.example.com');
     expect(addresses(result.queue)).not.toContain('jordan.lee@example.com');
+  });
+
+  it('lists only senders with mail in the inbox, counting the 90 days for ranking', async () => {
+    const [first, ...rest] = await idsFrom(WEEKLY);
+    await db.update(messages).set({ inInbox: false }).where(inArray(messages.id, rest));
+    expect(
+      (await queue()).queue.find((s: { address: string }) => s.address === WEEKLY),
+    ).toMatchObject({
+      total: rest.length + 1,
+      inInbox: 1,
+    });
+
+    await db.update(messages).set({ inInbox: false }).where(eq(messages.id, first!));
+    expect(addresses((await queue()).queue)).not.toContain(WEEKLY);
+  });
+
+  it('counts all of a sender’s inbox mail as what Archive would clear', async () => {
+    const before = (await queue()).queue.find((s: { address: string }) => s.address === WEEKLY);
+    // An old email without an unsubscribe header doesn't count toward the queue, but Archive
+    // still clears it.
+    await db.insert(messages).values({
+      id: 'weekly-receipt',
+      threadId: 'weekly-receipt',
+      fromAddress: WEEKLY,
+      subject: 'Your Acme Weekly receipt',
+      receivedAt: new Date('2025-01-01'),
+      inInbox: true,
+      unread: false,
+    });
+    const after = (await queue()).queue.find((s: { address: string }) => s.address === WEEKLY);
+    expect(after).toMatchObject({ total: before.total, inInbox: before.inInbox + 1 });
+
+    const response = await post('/api/unsubscribe/archive', { address: WEEKLY });
+    expect(response.json().archived).toHaveLength(after.inInbox);
   });
 
   it('never shows the unsubscribe links themselves', async () => {
@@ -180,7 +214,7 @@ describe('unsubscribing', () => {
 });
 
 describe('archiving without unsubscribing', () => {
-  it('archives the sender’s inbox mail and leaves them in the queue', async () => {
+  it('archives the sender’s inbox mail, which takes them off the queue', async () => {
     const ids = await idsFrom(WEEKLY);
     const before = (await queue()).queue.find((s: { address: string }) => s.address === WEEKLY);
     expect(before.inInbox).toBe(ids.length);
@@ -191,9 +225,7 @@ describe('archiving without unsubscribing', () => {
     expect(sent).toEqual([]);
 
     const after = await queue();
-    expect(after.queue.find((s: { address: string }) => s.address === WEEKLY)).toMatchObject({
-      inInbox: 0,
-    });
+    expect(addresses(after.queue)).not.toContain(WEEKLY);
     expect(after.decided).toEqual([]);
   });
 

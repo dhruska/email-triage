@@ -58,9 +58,8 @@ test('archives a sender’s mail without unsubscribing, with Undo', async ({ pag
   await expect(page.getByText('Archived 2 emails from Acme Weekly')).toBeVisible();
   for (const id of ids) await expect.poll(() => gmailLabels(id)).not.toContain('INBOX');
   expect(await oneClicks()).toEqual([]);
-  // Still waiting for a decision, with nothing left to archive.
-  await expect(row(page, 'Acme Weekly').getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
-  await expect(row(page, 'Acme Weekly').getByRole('button', { name: /^Archive/ })).toHaveCount(0);
+  // With nothing left in the inbox, the sender leaves the queue until more arrives.
+  await expect(row(page, 'Acme Weekly')).toHaveCount(0);
 
   await page
     .getByRole('region', { name: /Notifications/ })

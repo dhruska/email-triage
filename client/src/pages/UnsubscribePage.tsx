@@ -99,7 +99,7 @@ function useArchiveSender(sender: QueueSender) {
   });
 }
 
-/** "Archive 3": clears a sender's inbox mail and nothing else. Hidden when there's none. */
+/** "Archive 3": clears a sender's inbox mail and nothing else. Every listed sender has some. */
 function ArchiveSenderButton({ sender, disabled }: { sender: QueueSender; disabled?: boolean }) {
   const archive = useArchiveSender(sender);
   if (sender.inInbox === 0) return null;
@@ -355,8 +355,9 @@ export function UnsubscribePage() {
       <div className="space-y-1 px-4">
         <h1 className="text-lg font-semibold">Unsubscribe</h1>
         <p className="text-sm text-muted-foreground">
-          Senders from the last 90 days of your inbox, most unread first. Nothing happens until you
-          tap. Unsubscribing archives their mail too; Archive clears it without unsubscribing.
+          Senders with mail in your inbox, ranked by how much they sent unread in the last 90 days.
+          Nothing happens until you tap. Unsubscribing archives their mail too; Archive clears it
+          without unsubscribing.
         </p>
       </div>
 

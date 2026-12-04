@@ -138,7 +138,7 @@ The model never triggers an action, so an email that tries to talk it into a cat
 
 ## Unsubscribe flow
 
-The queue is built from mail the app already stores: everything that has been in the inbox in the last 90 days, including mail archived since. All Mail is never scanned, so a new install's queue starts small and fills in as mail arrives. A sender appears once it has sent two or more emails with a `List-Unsubscribe` header, and senders are ranked by how much of it was never read, then by volume. VIP senders never appear. Nothing is unsubscribed without a tap.
+The queue is built from mail the app already stores: everything that has been in the inbox in the last 90 days, including mail archived since. All Mail is never scanned, so a new install's queue starts small and fills in as mail arrives. A sender appears once it has sent two or more emails with a `List-Unsubscribe` header, and only while some of its mail is still in the inbox: once it's all archived, the sender drops off until more arrives. Senders are ranked by how much of it was never read, then by volume. VIP senders never appear. Nothing is unsubscribed without a tap.
 
 1. A sender appears in the queue with its volume, the share left unread, and a sample subject line.
 2. The user taps Unsubscribe, Keep or Snooze.
