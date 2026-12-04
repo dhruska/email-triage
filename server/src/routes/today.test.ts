@@ -286,6 +286,26 @@ describe('the Today page', () => {
     ).toEqual([passed]);
   });
 
+  it('suggests clearing mail the model marked priority once you’ve cleared its alert', async () => {
+    const pitch = await add({ category: 'recruiter', priority: true });
+    const due = await add({ category: 'recruiter', priority: true, deadline: '2026-12-10' });
+    const inBatch = async () =>
+      ids(
+        (await today()).suggested.flatMap(
+          (group: { messages: Array<{ id: string }> }) => group.messages,
+        ),
+      );
+    expect(await inBatch()).toEqual([]);
+
+    await app.inject({
+      method: 'POST',
+      url: '/api/alerts/dismiss',
+      payload: { ids: [pitch, due] },
+    });
+    // A deadline that hasn't passed still keeps an email out of the batch.
+    expect(await inBatch()).toEqual([pitch]);
+  });
+
   it('returns what the inbox shows for each email, never more', async () => {
     const id = await add({
       summary: 'A short summary.',

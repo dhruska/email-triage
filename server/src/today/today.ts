@@ -107,10 +107,16 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
     inThread.set(message.threadId, [...(inThread.get(message.threadId) ?? []), message.id]);
   }
 
-  /** Mail that still matters: an alert, the priority flag, or a deadline that hasn't passed. */
+  /** Emails whose alert you cleared: you've said they aren't urgent. */
+  const cleared = new Set(rows.filter((row) => row.alertDismissedAt).map((row) => row.id));
+
+  /**
+   * Mail that still matters: an alert, the model's priority flag unless you cleared its alert, or
+   * a deadline that hasn't passed.
+   */
   const stillMatters = (message: (typeof inbox)[number]) =>
     message.reasons.length > 0 ||
-    message.priority ||
+    (message.priority && !cleared.has(message.id)) ||
     (message.deadline !== null && message.deadline >= today);
 
   const gone = new Set(unsubscribed.map((sender) => sender.address));
