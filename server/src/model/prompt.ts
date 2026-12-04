@@ -65,7 +65,7 @@ ${CATEGORY_GUIDE}
 Fields:
 - confidence: from 0 to 1, how sure you are of the category. Use under 0.7 when the email could reasonably belong in another category.
 - summary: one plain sentence, at most 200 characters, saying what the email is about and anything the reader must do. No greeting, no "This email".
-- flags.priority: true only for a real person with a deadline or a direct question for the reader. Never for marketing or automated mail.
+- flags.priority: true only for a real person with a deadline or a direct question for the reader. Never for marketing or automated mail, and never for cold outreach: a first, unsolicited message from someone the reader hasn't been talking with, such as a recruiter pitching a role or a salesperson pitching a product, or their follow-up nudges. A reply in a conversation the reader is taking part in, such as scheduling an interview they agreed to, can be priority.
 - flags.deadline: a date the reader must act by, as YYYY-MM-DD, worked out from the date the email was received. null if there isn't one.
 - flags.amount: the main amount of money due or paid, with its three-letter currency code. null if there isn't one.
 - recruiter: for recruiter outreach only, the company, role, level, pay, location and whether remote work is allowed, each null when the email doesn't say. null for every other category.

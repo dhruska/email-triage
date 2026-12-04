@@ -38,7 +38,7 @@ export interface Classification {
   /** One line, for the inbox and Today. */
   summary: string;
   flags: {
-    /** A real person with a deadline or a direct question. */
+    /** A real person with a deadline or a direct question; never cold outreach. */
     priority: boolean;
     /** A due date, as YYYY-MM-DD. */
     deadline: string | null;
