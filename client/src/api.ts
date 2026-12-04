@@ -309,6 +309,10 @@ export const api = {
     request<{ saved: boolean }>('/examples', 'POST', { messageId }),
   removeExample: (id: number) => request<{ removed: boolean }>('/examples/remove', 'POST', { id }),
   today: () => request<Today>('/today'),
+  dismissAlerts: (ids: string[]) =>
+    request<{ dismissed: number }>('/alerts/dismiss', 'POST', { ids }),
+  restoreAlerts: (ids: string[]) =>
+    request<{ restored: number }>('/alerts/restore', 'POST', { ids }),
   recruiters: (filters: RecruiterFilters) => {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(filters)) {

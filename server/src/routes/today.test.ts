@@ -162,6 +162,50 @@ describe('the Today page', () => {
     });
   });
 
+  it('clears an alert and keeps the email in the inbox, and Undo brings it back', async () => {
+    const urgent = await add({ category: 'needs_you', priority: true });
+    const cleared = await app.inject({
+      method: 'POST',
+      url: '/api/alerts/dismiss',
+      payload: { ids: [urgent] },
+    });
+    expect(cleared.json()).toEqual({ dismissed: 1 });
+    const result = await today();
+    expect(result.alerts).toEqual([]);
+    expect(ids(result.needsYou)).toEqual([urgent]);
+
+    const restored = await app.inject({
+      method: 'POST',
+      url: '/api/alerts/restore',
+      payload: { ids: [urgent] },
+    });
+    expect(restored.json()).toEqual({ restored: 1 });
+    expect(ids((await today()).alerts)).toEqual([urgent]);
+  });
+
+  it('alerts again for a new email in a conversation whose alert was cleared', async () => {
+    const first = await add({ category: 'needs_you', threadId: 'chat', priority: true });
+    await app.inject({ method: 'POST', url: '/api/alerts/dismiss', payload: { ids: [first] } });
+    const reply = await add({ category: 'needs_you', threadId: 'chat', priority: true });
+    expect(ids((await today()).alerts)).toEqual([reply]);
+  });
+
+  it('won’t clear the alert of mail that has left the inbox, or take a malformed request', async () => {
+    const gone = await add({ inInbox: false, priority: true });
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/alerts/dismiss',
+      payload: { ids: [gone] },
+    });
+    expect(response.json()).toEqual({ dismissed: 0 });
+    const bad = await app.inject({
+      method: 'POST',
+      url: '/api/alerts/dismiss',
+      payload: { ids: ['../etc'] },
+    });
+    expect(bad.statusCode).toBe(400);
+  });
+
   it('leaves out alerts that are turned off', async () => {
     await add({ category: 'needs_you', priority: true });
     await setAppSetting(db, 'alertPriority', false);

@@ -152,7 +152,7 @@ Spam never goes in the queue, because unsubscribing from real spam confirms the 
 
 ## Priority alerts
 
-Alerts appear in the Priority strip at the top of Today. Each kind can be turned off in Settings. An alert lasts until the email leaves the inbox; reading it doesn't clear it. Each alert has an Archive button, which archives its conversation (with Undo): there's no way to clear an alert and keep the email in the inbox.
+Alerts appear in the Priority strip at the top of Today. Each kind can be turned off in Settings. An alert lasts until the email leaves the inbox or the alert is cleared; reading it doesn't clear it. Each alert has two buttons, each covering its whole conversation and offering Undo: Clear, which removes the alert and keeps the mail in the inbox, and Archive, which also archives it.
 
 **Push notifications.** Each new alert can also reach a phone or computer that turned notifications on in Settings, once per email, within a minute or two. They use standard Web Push through the device's own push service (Apple's for an iPhone, with the app on the Home Screen): no account or third-party relay, and the content is encrypted so only the device can read it. The push service sees only that a small encrypted message went to the device, and when. A notification says why and who from, such as "VIP · Jordan Lee," never the subject or any email text, since it can show on a locked screen. More than two new alerts at once arrive as one notification. Each kind can be turned off for notifications alone, and optional quiet hours hold alerts until they end. Signing out of a device turns its notifications off.
 

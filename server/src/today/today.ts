@@ -42,7 +42,7 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
       .from(unsubscribeSenders)
       .where(inArray(unsubscribeSenders.status, ['unsubscribed', 'ignoring'])),
     db
-      .select(summaryColumns)
+      .select({ ...summaryColumns, alertDismissedAt: messages.alertDismissedAt })
       .from(messages)
       .where(eq(messages.inInbox, true))
       .orderBy(desc(messages.receivedAt)),
@@ -83,17 +83,23 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
     byThread.set(email.threadId, [...(byThread.get(email.threadId) ?? []), email]);
   }
   const alerted = new Set<string>();
-  const recruiterFor = (row: (typeof rows)[number]) => {
+  const recruiterFor = (row: { category: string | null; threadId: string }) => {
     if (row.category !== 'recruiter' || alerted.has(row.threadId)) return null;
     alerted.add(row.threadId);
     return conversationDetails(byThread.get(row.threadId) ?? []);
   };
 
   // Rows are newest first, so the first Recruiter email of each conversation is its newest.
-  const inbox = rows.map((row) => ({
-    ...toSummary(row),
-    reasons: alertsFor({ ...row, recruiter: recruiterFor(row) }, alertSettings, today, lastDueDay),
-  }));
+  const inbox = rows.map(({ alertDismissedAt, ...row }) => {
+    const recruiter = recruiterFor(row);
+    return {
+      ...toSummary(row),
+      // A cleared alert stays cleared; the email stays in the inbox.
+      reasons: alertDismissedAt
+        ? []
+        : alertsFor({ ...row, recruiter }, alertSettings, today, lastDueDay),
+    };
+  });
 
   /** Each conversation's emails in the inbox, which archiving its alert clears together. */
   const inThread = new Map<string, string[]>();

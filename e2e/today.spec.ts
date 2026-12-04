@@ -33,6 +33,31 @@ test('opens on Today, with alerts and their reasons', async ({ page }) => {
   await expect(priority.getByText('Your verification code is 000000')).toHaveCount(0);
 });
 
+test('clearing an alert keeps the email in the inbox, with Undo', async ({ page }) => {
+  const id = await idOf('Reset your password');
+  await page.goto('/');
+  const priority = page.getByRole('region', { name: 'Priority' });
+  await priority.getByRole('button', { name: 'Clear the alert for “Reset your password”' }).click();
+  await expect(priority.getByText('Reset your password', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Alert cleared. The email stays in your inbox.')).toBeVisible();
+  expect(await gmailLabels(id)).toContain('INBOX');
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(priority.getByText('Reset your password', { exact: true })).toBeVisible();
+
+  // Cleared for good once Undo has passed: it stays off after a reload.
+  await priority.getByRole('button', { name: 'Clear the alert for “Reset your password”' }).click();
+  await expect(page.getByText('Alert cleared. The email stays in your inbox.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Priority' })).toBeVisible();
+  await expect(
+    page
+      .getByRole('region', { name: 'Priority' })
+      .getByText('Reset your password', { exact: true }),
+  ).toHaveCount(0);
+  expect(await gmailLabels(id)).toContain('INBOX');
+});
+
 test('archiving from an alert clears it from the inbox, with Undo', async ({ page }) => {
   const id = await idOf('Reset your password');
   await page.goto('/');

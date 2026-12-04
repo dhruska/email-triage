@@ -5,10 +5,11 @@ import { CATEGORY_NAMES } from '@/lib/categories';
 import { dueLabel, shortTime } from '@/lib/time';
 import { useArchive } from '@/lib/useArchive';
 import { cn } from '@/lib/utils';
-import { useQuery } from '@tanstack/react-query';
-import { Archive, BellRing, ChevronDown } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Archive, BellOff, BellRing, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
+import { toast } from 'sonner';
 
 /** The most emails one archive request takes; larger batches go in several. */
 const ARCHIVE_LIMIT = 1000;
@@ -83,8 +84,42 @@ function EmailLink({ message, children }: { message: MessageSummary; children?: 
   );
 }
 
+/** Clears an alert and leaves its conversation in the inbox, with Undo. */
+function useClearAlert() {
+  const queryClient = useQueryClient();
+  const restore = useMutation({
+    mutationFn: api.restoreAlerts,
+    onError: (error) => toast.error(error.message),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['today'] }),
+  });
+  return useMutation({
+    mutationFn: api.dismissAlerts,
+    onMutate: async (ids: string[]) => {
+      await queryClient.cancelQueries({ queryKey: ['today'] });
+      const before = queryClient.getQueryData<Today>(['today']);
+      if (before) {
+        queryClient.setQueryData<Today>(['today'], {
+          ...before,
+          alerts: before.alerts.filter((alert) => !ids.includes(alert.id)),
+        });
+      }
+      return { before };
+    },
+    onSuccess: (_result, ids) =>
+      toast('Alert cleared. The email stays in your inbox.', {
+        action: { label: 'Undo', onClick: () => restore.mutate(ids) },
+      }),
+    onError: (error, _ids, context) => {
+      if (context?.before) queryClient.setQueryData(['today'], context.before);
+      toast.error(error.message);
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['today'] }),
+  });
+}
+
 function PriorityStrip({ alerts }: { alerts: Today['alerts'] }) {
   const archive = useArchive();
+  const clear = useClearAlert();
 
   return (
     <Section
@@ -107,15 +142,26 @@ function PriorityStrip({ alerts }: { alerts: Today['alerts'] }) {
                 ))}
               </div>
             </EmailLink>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Archive “${alert.subject || '(no subject)'}”`}
-              title="Archive"
-              onClick={() => archive.mutate(alert.conversationIds)}
-            >
-              <Archive />
-            </Button>
+            <div className="flex shrink-0 gap-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Clear the alert for “${alert.subject || '(no subject)'}”`}
+                title="Clear alert, keep in inbox"
+                onClick={() => clear.mutate(alert.conversationIds)}
+              >
+                <BellOff />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Archive “${alert.subject || '(no subject)'}”`}
+                title="Clear alert and archive"
+                onClick={() => archive.mutate(alert.conversationIds)}
+              >
+                <Archive />
+              </Button>
+            </div>
           </li>
         ))}
       </ul>
