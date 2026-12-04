@@ -48,6 +48,8 @@ export function guessRecruiter(subject: string, body: string) {
   // "$180k–$220k" or "$180,000 - $220,000"
   const range = /\$(\d[\d,]*)(k?)\s*[–-]\s*\$?(\d[\d,]*)(k?)/i.exec(text);
   const amount = (digits: string, k: string) => Number(digits.replace(/,/g, '')) * (k ? 1000 : 1);
+  // "up to $150k" or "up to $150,000"
+  const upTo = /\bup to \$(\d[\d,]*)(k?)/i.exec(text);
   return {
     company: 'Acme',
     role:
@@ -61,7 +63,9 @@ export function guessRecruiter(subject: string, body: string) {
           currency: 'USD',
           period: 'year',
         }
-      : null,
+      : upTo
+        ? { min: null, max: amount(upTo[1]!, upTo[2]!), currency: 'USD', period: 'year' }
+        : null,
     location: /\bin (Seattle|New York|Austin|London)\b/.exec(text)?.[1] ?? null,
     remote: /\bremote\b/i.test(text) ? true : null,
   };
@@ -122,6 +126,8 @@ export class FakeOllama {
   chats: FakeChatRequest[] = [];
   /** Overrides the keyword guess for subjects containing a key. */
   answers = new Map<string, Guess>();
+  /** Overrides some of the job details for subjects containing a key. */
+  recruiterDetails = new Map<string, Partial<ReturnType<typeof guessRecruiter>>>();
 
   constructor() {
     this.reset();
@@ -132,6 +138,7 @@ export class FakeOllama {
     this.mode = 'ok';
     this.chats = [];
     this.answers.clear();
+    this.recruiterDetails.clear();
   }
 
   private find(name: string) {
@@ -204,6 +211,10 @@ export class FakeOllama {
       });
       const override = [...this.answers].find(([key]) => subject.includes(key))?.[1];
       const guess = override ?? guessCategory(subject, text);
+      const job = {
+        ...guessRecruiter(subject, text),
+        ...[...this.recruiterDetails].find(([key]) => subject.includes(key))?.[1],
+      };
       // The details-only request (extractRecruiter) asks for a schema with no category.
       const detailsOnly = !(
         (request.format as { properties?: Record<string, unknown> } | undefined)?.properties ?? {}
@@ -212,7 +223,7 @@ export class FakeOllama {
         this.mode === 'bad-reply'
           ? 'Sure! Here is the category: recruiter'
           : detailsOnly
-            ? JSON.stringify(guessRecruiter(subject, text))
+            ? JSON.stringify(job)
             : JSON.stringify({
                 category: guess.category,
                 confidence: guess.confidence,
@@ -222,7 +233,7 @@ export class FakeOllama {
                   deadline: guess.deadline ?? null,
                   amount: guess.amount ?? null,
                 },
-                recruiter: guess.category === 'recruiter' ? guessRecruiter(subject, text) : null,
+                recruiter: guess.category === 'recruiter' ? job : null,
               });
       return {
         status: 200,

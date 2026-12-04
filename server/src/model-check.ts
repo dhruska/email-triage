@@ -12,7 +12,8 @@ import type { MessageContent } from './gmail/content.js';
 
 /*
  * `npm run model:check`: confirms Ollama is running on this Mac with the chosen model, that the
- * model is local rather than a cloud model, and how fast it sorts three made-up emails.
+ * model is local rather than a cloud model, and how well and how fast it sorts made-up emails,
+ * including reading pay and remote from recruiter mail.
  * `-- --model <name>` tries another model without changing the setting.
  */
 
@@ -34,8 +35,16 @@ const sample = (
   attachments: [],
 });
 
+/** Job details a recruiter sample must come back with. */
+interface ExpectedJob {
+  /** The top of the pay range, per year in USD. */
+  payMax: number;
+  /** Checked only when set. */
+  remote?: boolean;
+}
+
 /** Made-up emails with an obvious answer each. */
-export const SAMPLES: Array<{ expected: Category; email: MessageContent }> = [
+export const SAMPLES: Array<{ expected: Category; email: MessageContent; job?: ExpectedJob }> = [
   {
     expected: 'recruiter',
     email: sample(
@@ -45,6 +54,31 @@ export const SAMPLES: Array<{ expected: Category; email: MessageContent }> = [
       'Hi, I lead product hiring at Acme. We have a remote Staff Product Manager opening paying ' +
         '$210,000 to $240,000 a year. Would you be open to a 20-minute call next week?',
     ),
+  },
+  {
+    // Pay stated only in the subject, as "up to".
+    expected: 'recruiter',
+    email: sample(
+      'Director of Data Platform at Acme | Up to $180k + bonus',
+      'Sam Rivers',
+      'sam@talent.example',
+      'Hi Pat, Acme is growing its data platform team and your background looks like a strong ' +
+        'fit for the director role. Open to a short call this week? Sam',
+    ),
+    job: { payMax: 180_000 },
+  },
+  {
+    // A follow-up: "up to" pay in the body, and remote with one office hybrid.
+    expected: 'recruiter',
+    email: sample(
+      'Re: Director of Data Platform at Acme',
+      'Sam Rivers',
+      'sam@talent.example',
+      'Hi Pat, following up on the Director of Data Platform role at Acme: up to $180,000 base ' +
+        'plus bonus, remote anywhere in the US, with a hybrid option at the Austin office. ' +
+        'Worth a chat? Sam',
+    ),
+    job: { payMax: 180_000, remote: true },
   },
   {
     expected: 'needs_you',
@@ -101,22 +135,38 @@ export async function checkModel(deps: ModelCheckDeps) {
           'is safer; see docs/self-hosting.md.',
   );
 
-  log('Sorting three made-up emails:');
+  log(`Sorting ${SAMPLES.length} made-up emails:`);
   let right = 0;
-  for (const { expected, email } of SAMPLES) {
+  for (const { expected, email, job } of SAMPLES) {
     const result = await deps.client.classify(info, emailForModel(email));
-    const ok = result.category === expected;
-    if (ok) right += 1;
+    const problems: string[] = [];
+    if (result.category !== expected) problems.push(`expected ${expected}`);
+    let found = '';
+    if (job && result.category === expected) {
+      const pay = result.recruiter?.pay ?? null;
+      const remote = result.recruiter?.remote ?? null;
+      found =
+        `, ${pay ? `pay up to ${pay.max ?? pay.min} ${pay.currency} per ${pay.period}` : 'no pay'}` +
+        (job.remote === undefined ? '' : `, remote ${remote ?? 'unknown'}`);
+      if (!pay || pay.max !== job.payMax || pay.currency !== 'USD' || pay.period !== 'year') {
+        problems.push(`expected pay up to ${job.payMax} USD per year`);
+      }
+      if (job.remote !== undefined && remote !== job.remote) {
+        problems.push(`expected remote ${job.remote}`);
+      }
+    }
+    if (problems.length === 0) right += 1;
     log(
-      `  ${ok ? '✓' : '✗'} “${email.subject}”: ${result.category} ` +
+      `  ${problems.length === 0 ? '✓' : '✗'} “${email.subject}”: ${result.category} ` +
         `(${Math.round(result.confidence * 100)}% sure, ${(result.durationMs / 1000).toFixed(1)}s)` +
-        (ok ? '' : `; expected ${expected}`),
+        found +
+        (problems.length === 0 ? '' : `; ${problems.join('; ')}`),
     );
   }
   if (right < SAMPLES.length) {
     throw new UserError(
-      `The model sorted ${right} of ${SAMPLES.length} made-up emails as expected. It runs, but ` +
-        'may not sort well; try a larger model.',
+      `The model got ${right} of ${SAMPLES.length} made-up emails right. It runs, but may not ` +
+        'sort well or read job details well; try a larger model.',
     );
   }
   log('The local model is ready.');

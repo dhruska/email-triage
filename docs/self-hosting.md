@@ -106,7 +106,7 @@ npm run set-password
 npm run model:check
 ```
 
-`set-password` asks for the password you'll sign in with, twice, without showing it. It must be at least 12 characters. `model:check` confirms Ollama is running with the model, that the model runs on this Mac, and that cloud features are off, then times it on three made-up emails. The first email is slow while the model loads.
+`set-password` asks for the password you'll sign in with, twice, without showing it. It must be at least 12 characters. `model:check` confirms Ollama is running with the model, that the model runs on this Mac, and that cloud features are off, then times it on a few made-up emails and checks it reads pay and remote from recruiter mail. The first email is slow while the model loads.
 
 ## 5. Sign in to Gmail
 

@@ -65,7 +65,7 @@ To run it at home and use it from your phone, follow [Running Email Triage at ho
 | `npm run gmail:sign-in`  | Signs in to Gmail in the browser and saves the token to the Keychain   |
 | `npm run gmail:inbox`    | Prints the 10 newest inbox subjects                                    |
 | `npm run gmail:sign-out` | Revokes the token at Google and removes it from the Keychain           |
-| `npm run model:check`    | Checks Ollama and the model, and times three made-up emails            |
+| `npm run model:check`    | Checks Ollama and the model on made-up emails, including job details   |
 | `npm run model:eval`     | Measures the model against mail you sorted by hand; prints counts only |
 | `npm run backup`         | Backs up the database to `BACKUP_DIRS` now                             |
 | `npm run backup:check`   | Restores the newest backup into a throwaway database to prove it works |

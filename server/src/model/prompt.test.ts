@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Category } from '../categories.js';
-import { buildPrompt, pickExamples, type LearnedExample } from './prompt.js';
+import { buildPrompt, buildRecruiterPrompt, pickExamples, type LearnedExample } from './prompt.js';
 
 const example = (fromAddress: string, category: Category, subject = 'Subject'): LearnedExample => ({
   fromAddress,
@@ -47,6 +47,21 @@ describe('pickExamples', () => {
     for (const e of chosen) counts.set(e.category, (counts.get(e.category) ?? 0) + 1);
     expect(Math.max(...counts.values())).toBe(2);
   });
+});
+
+describe('job details', () => {
+  it.each([
+    ['sorting', () => buildPrompt(email, [])],
+    ['reading details again', () => buildRecruiterPrompt(email)],
+  ])(
+    'asks for the same details when %s: pay from the subject too, and “up to” as a maximum',
+    (_name, build) => {
+      const system = build()[0]!.content;
+      expect(system).toContain('read it too');
+      expect(system).toContain('"Up to $150k" is a max of 150000 with min null');
+      expect(system).toContain('even if one office is hybrid');
+    },
+  );
 });
 
 describe('buildPrompt', () => {
