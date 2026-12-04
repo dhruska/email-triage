@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.js';
 import { createDb } from '../db/client.js';
@@ -44,7 +45,7 @@ const today = async () => (await app.inject({ method: 'GET', url: '/api/today' }
 const ids = (list: Array<{ id: string }>) => list.map((message) => message.id);
 
 describe('the Today page', () => {
-  it('puts alerted mail on the Priority strip with its reasons, and not under Needs you', async () => {
+  it('puts alerted mail on the Priority strip with its reasons', async () => {
     await db.insert(vipSenders).values({ match: 'pat@acme.example' });
     const vip = await add({ fromAddress: 'pat@acme.example', category: 'needs_you' });
     const person = await add({ fromAddress: 'sam@acme.example', category: 'needs_you' });
@@ -59,7 +60,7 @@ describe('the Today page', () => {
       [bill, ['bill-due']],
       [vip, ['vip']],
     ]);
-    expect(ids(result.needsYou)).toEqual([person]);
+    expect(ids(result.alerts)).not.toContain(person);
     expect(ids(result.alerts)).not.toContain(later);
     expect(ids(result.alerts)).not.toContain(code);
   });
@@ -162,6 +163,16 @@ describe('the Today page', () => {
     });
   });
 
+  it('counts Needs you conversations in the inbox, alerted or not, as the Inbox does', async () => {
+    await db.insert(vipSenders).values({ match: 'pat@acme.example' });
+    await add({ category: 'needs_you', fromAddress: 'pat@acme.example' });
+    await add({ category: 'needs_you', threadId: 'chat' });
+    await add({ category: 'needs_you', threadId: 'chat' });
+    await add({ category: 'needs_you', inInbox: false });
+    await add({ category: 'fyi' });
+    expect((await today()).needsYou).toBe(2);
+  });
+
   it('clears an alert and keeps the email in the inbox, and Undo brings it back', async () => {
     const urgent = await add({ category: 'needs_you', priority: true });
     const cleared = await app.inject({
@@ -172,7 +183,8 @@ describe('the Today page', () => {
     expect(cleared.json()).toEqual({ dismissed: 1 });
     const result = await today();
     expect(result.alerts).toEqual([]);
-    expect(ids(result.needsYou)).toEqual([urgent]);
+    const [row] = await db.select().from(messages).where(eq(messages.id, urgent));
+    expect(row!.inInbox).toBe(true);
 
     const restored = await app.inject({
       method: 'POST',
@@ -287,7 +299,7 @@ describe('the Today page', () => {
   it('is empty for an empty inbox', async () => {
     expect(await today()).toMatchObject({
       alerts: [],
-      needsYou: [],
+      needsYou: 0,
       suggested: [],
       spam: 0,
     });

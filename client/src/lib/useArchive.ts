@@ -16,7 +16,6 @@ function todayWithout(today: Today, gone: Set<string>): Today {
   return {
     ...today,
     alerts: keep(today.alerts),
-    needsYou: keep(today.needsYou),
     suggested: today.suggested
       .map((group) => ({ ...group, messages: keep(group.messages) }))
       .filter((group) => group.messages.length > 0),

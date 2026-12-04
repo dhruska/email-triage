@@ -78,7 +78,8 @@ export type UnsubscribeResult =
 export interface Today {
   /** `conversationIds`: every email of its conversation still in the inbox, archived together. */
   alerts: Array<MessageSummary & { reasons: AlertReason[]; conversationIds: string[] }>;
-  needsYou: MessageSummary[];
+  /** Needs you conversations in the inbox. */
+  needsYou: number;
   suggested: Array<{ category: SuggestedCategory; messages: MessageSummary[] }>;
   spam: number;
 }

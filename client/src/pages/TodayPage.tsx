@@ -312,7 +312,7 @@ function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
   );
 }
 
-/** The home page: alerts, Needs you, and mail to clear, as the inbox is right now. */
+/** The home page: alerts, a link to Needs you, and mail to clear, as the inbox is right now. */
 export function TodayPage() {
   const location = useLocation();
   const today = useQuery({ queryKey: ['today'], queryFn: api.today, refetchInterval: 60_000 });
@@ -326,7 +326,7 @@ export function TodayPage() {
   const nothing =
     data &&
     data.alerts.length === 0 &&
-    data.needsYou.length === 0 &&
+    data.needsYou === 0 &&
     data.suggested.length === 0 &&
     data.spam === 0;
 
@@ -346,16 +346,12 @@ export function TodayPage() {
       {data && (
         <>
           {data.alerts.length > 0 && <PriorityStrip alerts={data.alerts} />}
-          {data.needsYou.length > 0 && (
-            <Section title="Needs you" count={data.needsYou.length}>
-              <ul className={cn(card, 'divide-y')}>
-                {data.needsYou.map((message) => (
-                  <li key={message.id} className="px-4 py-3">
-                    <EmailLink message={message} />
-                  </li>
-                ))}
-              </ul>
-            </Section>
+          {data.needsYou > 0 && (
+            <p className="px-4 text-sm">
+              <Link to="/inbox?c=needs_you" className="underline">
+                Needs you: {data.needsYou} in your inbox
+              </Link>
+            </p>
           )}
           {data.suggested.length > 0 && <SuggestedBatch groups={data.suggested} />}
           {data.spam > 0 && (

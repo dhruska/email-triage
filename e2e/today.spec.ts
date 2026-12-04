@@ -110,14 +110,25 @@ test('points at mail that looks like spam rather than archiving it', async ({ pa
 test('opening an email from Today goes back to Today', async ({ page }) => {
   await page.goto('/');
   await page
-    .getByRole('region', { name: 'Needs you' })
-    .getByRole('link', { name: /Quick question about the proposal/ })
+    .getByRole('region', { name: 'Priority' })
+    .getByRole('link', { name: /Dinner Saturday\?/ })
     .click();
-  await expect(
-    page.getByRole('heading', { name: 'Quick question about the proposal' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dinner Saturday?' })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test('links to Needs you in the inbox instead of listing it', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Needs you' })).toHaveCount(0);
+  const link = page.getByRole('link', { name: /^Needs you: \d+ in your inbox$/ });
+  const count = Number((await link.textContent())!.match(/\d+/)![0]);
+  await link.click();
+  await expect(page).toHaveURL(/\/inbox\?c=needs_you$/);
+  await expect(page.getByRole('button', { name: `Needs you ${count}` })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('shows new alerts once mail is sorted, without leaving the page', async ({ page }) => {

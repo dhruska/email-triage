@@ -132,9 +132,10 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
     alerts: inbox
       .filter((message) => message.reasons.length > 0)
       .map((message) => ({ ...message, conversationIds: inThread.get(message.threadId)! })),
-    needsYou: inbox
-      .filter((message) => message.category === 'needs_you' && message.reasons.length === 0)
-      .map(withoutReasons),
+    /** Needs you conversations in the inbox, as the Inbox's filter counts them; Today links there. */
+    needsYou: new Set(
+      inbox.filter((message) => message.category === 'needs_you').map((m) => m.threadId),
+    ).size,
     suggested,
     spam: inbox.filter((message) => message.category === 'spam').length,
   };
