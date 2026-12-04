@@ -34,7 +34,7 @@ test('swiping an email far enough archives it, and a short swipe doesn’t', asy
 
 test('fits a phone screen without sideways scrolling', async ({ page }) => {
   await page.goto('/inbox');
-  await expect(page.getByRole('region', { name: 'Security' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'All mail' })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );

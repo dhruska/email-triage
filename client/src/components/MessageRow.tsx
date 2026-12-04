@@ -17,6 +17,8 @@ interface Props {
   selected: boolean;
   onSelect: (selected: boolean) => void;
   onArchive: () => void;
+  /** Labels the row with its category, when the list mixes categories. */
+  showCategory?: boolean;
   /** Accepts the model's guess for Unsorted mail. */
   onAccept?: (category: Category) => void;
 }
@@ -25,7 +27,14 @@ interface Props {
  * One conversation in the inbox: its newest email, and how many it has. On a touch screen, swipe
  * it either way to archive the whole conversation.
  */
-export function MessageRow({ conversation, selected, onSelect, onArchive, onAccept }: Props) {
+export function MessageRow({
+  conversation,
+  showCategory = false,
+  selected,
+  onSelect,
+  onArchive,
+  onAccept,
+}: Props) {
   const message = conversation.newest;
   const count = conversation.messages.length;
   const subject = conversation.subject || '(no subject)';
@@ -125,7 +134,17 @@ export function MessageRow({ conversation, selected, onSelect, onArchive, onAcce
                 {count}
               </span>
             )}
-            <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+            {showCategory && (
+              <span className="ml-auto shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+                {CATEGORY_NAMES[conversation.category ?? 'unsorted']}
+              </span>
+            )}
+            <span
+              className={cn(
+                'shrink-0 text-xs text-muted-foreground tabular-nums',
+                !showCategory && 'ml-auto',
+              )}
+            >
               {shortTime(message.receivedAt)}
             </span>
           </div>

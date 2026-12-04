@@ -23,8 +23,8 @@ function isFilter(value: string | null): value is Filter {
 }
 
 /**
- * The inbox, one row per conversation, grouped by category, with filters, multi-select and swipe
- * to archive. Selecting or archiving a conversation covers all its inbox emails.
+ * The inbox, one row per conversation, newest first, with category filters, multi-select and
+ * swipe to archive. Selecting or archiving a conversation covers all its inbox emails.
  */
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
@@ -35,22 +35,20 @@ export function InboxPage() {
   const setCategory = useSetCategory();
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  const groups = useMemo(() => {
-    const byKey = new Map<Category | 'unsorted', Conversation[]>();
-    for (const conversation of groupConversations(inbox.data?.messages ?? [])) {
-      const key = conversation.category ?? 'unsorted';
-      if (filter !== 'all' && key !== filter) continue;
-      byKey.set(key, [...(byKey.get(key) ?? []), conversation]);
-    }
-    return GROUP_ORDER.flatMap((key) =>
-      byKey.has(key) ? [{ key, conversations: byKey.get(key)! }] : [],
-    );
-  }, [inbox.data, filter]);
+  // Newest first by each conversation's latest email, in every category or the one chosen.
+  const conversations = useMemo(
+    () =>
+      groupConversations(inbox.data?.messages ?? []).filter(
+        (conversation) => filter === 'all' || (conversation.category ?? 'unsorted') === filter,
+      ),
+    [inbox.data, filter],
+  );
 
+  const listName = filter === 'all' ? 'All mail' : CATEGORY_NAMES[filter];
   const counts = inbox.data?.counts ?? {};
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const isChosen = (conversation: Conversation) => conversation.ids.every((id) => selected.has(id));
-  const chosenConversations = groups.flatMap((group) => group.conversations.filter(isChosen));
+  const chosenConversations = conversations.filter(isChosen);
   const chosen = chosenConversations.flatMap((conversation) => conversation.ids);
 
   function toggle(ids: string[], on: boolean) {
@@ -120,50 +118,51 @@ export function InboxPage() {
           {inbox.error.message}
         </p>
       )}
-      {inbox.data && groups.length === 0 && (
+      {inbox.data && conversations.length === 0 && (
         <p className="px-4 py-16 text-center text-muted-foreground">
           {filter === 'all' ? 'Your inbox is empty.' : 'Nothing here.'}
         </p>
       )}
 
-      {groups.map((group) => {
-        const ids = group.conversations.flatMap((c) => c.ids);
-        const allChosen = group.conversations.every(isChosen);
-        const name = CATEGORY_NAMES[group.key];
-        return (
-          <section key={group.key} aria-label={name} className="mb-4">
-            <div className="flex items-center gap-3 px-4 pb-1.5">
-              <input
-                type="checkbox"
-                className="size-4 accent-[var(--primary)]"
-                aria-label={`Select all in ${name}`}
-                checked={allChosen}
-                onChange={(event) => toggle(ids, event.target.checked)}
+      {conversations.length > 0 && (
+        <section aria-label={listName} className="mb-4">
+          <div className="flex items-center gap-3 px-4 pb-1.5">
+            <input
+              type="checkbox"
+              className="size-4 accent-[var(--primary)]"
+              aria-label={`Select all in ${listName}`}
+              checked={conversations.every(isChosen)}
+              onChange={(event) =>
+                toggle(
+                  conversations.flatMap((c) => c.ids),
+                  event.target.checked,
+                )
+              }
+            />
+            <h2 className="text-sm font-semibold">
+              {listName}{' '}
+              <span className="font-normal text-muted-foreground tabular-nums">
+                {conversations.length}
+              </span>
+            </h2>
+          </div>
+          <ul className="overflow-hidden border-y bg-card sm:mx-4 sm:rounded-lg sm:border">
+            {conversations.map((conversation) => (
+              <MessageRow
+                key={conversation.threadId}
+                conversation={conversation}
+                showCategory={filter === 'all'}
+                selected={isChosen(conversation)}
+                onSelect={(on) => toggle(conversation.ids, on)}
+                onArchive={() => archiveIds(conversation.ids)}
+                onAccept={(category) =>
+                  setCategory.mutate({ ids: conversation.ids, category, learn: false })
+                }
               />
-              <h2 className="text-sm font-semibold">
-                {name}{' '}
-                <span className="font-normal text-muted-foreground tabular-nums">
-                  {group.conversations.length}
-                </span>
-              </h2>
-            </div>
-            <ul className="overflow-hidden border-y bg-card sm:mx-4 sm:rounded-lg sm:border">
-              {group.conversations.map((conversation) => (
-                <MessageRow
-                  key={conversation.threadId}
-                  conversation={conversation}
-                  selected={isChosen(conversation)}
-                  onSelect={(on) => toggle(conversation.ids, on)}
-                  onArchive={() => archiveIds(conversation.ids)}
-                  onAccept={(category) =>
-                    setCategory.mutate({ ids: conversation.ids, category, learn: false })
-                  }
-                />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+            ))}
+          </ul>
+        </section>
+      )}
 
       {chosen.length > 0 && (
         <div

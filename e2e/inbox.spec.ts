@@ -1,28 +1,36 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { deliver, gmailLabels, idOf, resetMail, syncNow } from './support/mail';
 
 test.beforeEach(async () => {
   await resetMail();
 });
 
-test('groups the inbox by category, with counts, and filters it', async ({ page }) => {
+const row = (page: Page, subject: string) =>
+  page.getByTestId('message-row').filter({ hasText: subject });
+
+test('lists the inbox newest first, each row labeled with its category, and filters it', async ({
+  page,
+}) => {
   await page.goto('/inbox');
-  const security = page.getByRole('region', { name: 'Security' });
-  await expect(security.getByRole('heading')).toHaveText('Security 3');
-  await expect(
-    security.getByText('New sign-in to your Acme account', { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Unsorted' }).getByText('Dinner Saturday?'),
-  ).toBeVisible();
+  const all = page.getByRole('region', { name: 'All mail' });
+  await expect(all.getByRole('heading')).toHaveText(/^All mail \d+$/);
+  await expect(page.getByRole('main').getByRole('region')).toHaveCount(1);
+  await expect(row(page, 'New sign-in to your Acme account')).toContainText('Security');
+  await expect(row(page, 'Dinner Saturday?')).toContainText('Unsorted');
+  // By date, not by category: the newer Unsorted email comes before the older Security one.
+  const subjects = await page.getByTestId('message-row').allInnerTexts();
+  const at = (subject: string) => subjects.findIndex((text) => text.includes(subject));
+  expect(at('Dinner Saturday?')).toBeLessThan(at('New sign-in to your Acme account'));
 
   await page.getByRole('button', { name: /^Newsletters & promos 10$/ }).click();
   await expect(page).toHaveURL(/\?c=newsletters$/);
   await expect(page.getByRole('main').getByRole('region')).toHaveCount(1);
   await expect(page.getByTestId('message-row')).toHaveCount(10);
+  // One category: no labels needed.
+  await expect(page.getByTestId('message-row').first()).not.toContainText('Newsletters & promos');
 
   await page.getByRole('button', { name: /^All \d+$/ }).click();
-  await expect(page.getByRole('region', { name: 'Security' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'All mail' })).toBeVisible();
 });
 
 test('archives one email in Gmail, and Undo puts it back', async ({ page }) => {
@@ -40,15 +48,19 @@ test('archives one email in Gmail, and Undo puts it back', async ({ page }) => {
   await expect.poll(() => gmailLabels(id)).toContain('INBOX');
 });
 
-test('selects several emails, or a whole group, and archives them together', async ({ page }) => {
+test('selects several emails, or a whole category, and archives them together', async ({
+  page,
+}) => {
   await page.goto('/inbox');
+  await page.getByRole('button', { name: /^Security \d+$/ }).click();
   await page.getByRole('checkbox', { name: 'Select all in Security' }).check();
+  await page.getByRole('button', { name: /^All \d+$/ }).click();
   await page.getByRole('checkbox', { name: 'Select “Dinner Saturday?”' }).check();
   const toolbar = page.getByRole('toolbar', { name: 'Selected mail' });
   await expect(toolbar).toContainText('4 selected');
 
   await toolbar.getByRole('button', { name: 'Archive 4' }).click();
-  await expect(page.getByRole('region', { name: 'Security' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Security \d+$/ })).toHaveCount(0);
   await expect(page.getByText('Dinner Saturday?')).toHaveCount(0);
   await expect(page.getByText('Archived 4')).toBeVisible();
   await expect(toolbar).toHaveCount(0);
@@ -62,9 +74,7 @@ test('moves mail to a category by hand', async ({ page }) => {
   await page.getByRole('checkbox', { name: 'Select “Staff PM role at Acme (remote)”' }).check();
   await page.getByRole('combobox', { name: 'Move to' }).selectOption('Recruiter');
   await expect(page.getByText('Moved to Recruiter')).toBeVisible();
-  await expect(
-    page.getByRole('region', { name: 'Recruiter' }).getByText('Staff PM role at Acme (remote)'),
-  ).toBeVisible();
+  await expect(row(page, 'Staff PM role at Acme (remote)')).toContainText('Recruiter');
 });
 
 test('shows new mail after the next sync', async ({ page }) => {
@@ -78,7 +88,6 @@ test('shows new mail after the next sync', async ({ page }) => {
   });
   await syncNow();
   await page.reload();
-  await expect(
-    page.getByRole('region', { name: 'Unsorted' }).getByText('Just arrived'),
-  ).toBeVisible();
+  await expect(page.getByTestId('message-row').first()).toContainText('Just arrived');
+  await expect(row(page, 'Just arrived')).toContainText('Unsorted');
 });

@@ -55,9 +55,10 @@ test('moving a conversation moves all of it', async ({ page }) => {
     .getByRole('toolbar', { name: 'Selected mail' })
     .getByLabel('Move to')
     .selectOption({ label: 'FYI' });
-  const fyi = page.getByRole('region', { name: 'FYI' });
-  await expect(fyi.getByTestId('message-row').filter({ hasText: 'Hike Sunday?' })).toHaveCount(1);
-  await expect(fyi.getByLabel('2 emails')).toBeVisible();
+  const hike = page.getByTestId('message-row').filter({ hasText: 'Hike Sunday?' });
+  await expect(hike).toHaveCount(1);
+  await expect(hike).toContainText('FYI');
+  await expect(hike.getByLabel('2 emails')).toBeVisible();
 });
 
 test('opens the whole conversation, with your reply, newest open', async ({ page }) => {
