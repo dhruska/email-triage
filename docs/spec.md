@@ -123,7 +123,7 @@ The model never triggers an action, so an email that tries to talk it into a cat
 }
 ```
 
-**Default model:** Qwen3.6 35B in Ollama (`qwen3.6:35b`, about 23 GB). The model is a setting, so users can swap in another one, such as Hermes 4.3. Recommended: an Apple silicon Mac with 32 GB of memory or more.
+**Default model:** Qwen3.6 35B in Ollama (`qwen3.6:35b`, about 23 GB). The model is chosen on the Mac (`OLLAMA_MODEL` in `.env`), so users can swap in another one, such as Hermes 4.3; Settings shows which is in use. Recommended: an Apple silicon Mac with 32 GB of memory or more.
 
 ## Screens
 
@@ -134,7 +134,7 @@ The model never triggers an action, so an email that tries to talk it into a cat
 | Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                               |
 | Recruiter log     | Every Recruiter email, archived ones too, one row per conversation: company, role, level, pay, location, remote or not, and date. Filterable, each row linking to its email, with details correctable by hand. Not a tab: it opens from the Inbox's Recruiter category and from Settings |
 | Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                               |
-| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, notifications, model, retention, and the running version with an Update button                                                                                                                                               |
+| Settings          | VIP senders, sender rules, alert rules, recruiter criteria, notifications, the model in use (read-only) and its confidence threshold, retention, and the running version with an Update button                                                                                           |
 
 ## Unsubscribe flow
 
@@ -225,7 +225,7 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 
 1. **Gmail sign-in:** OAuth, Keychain storage, and confirming the token stays valid past 7 days. Fall back to IMAP if it doesn't.
 2. **Rules-only triage:** sync with the rate limiter and 429 backoff, the first-run backfill with progress shown in the UI, rule-based categories, the inbox view, reading, archiving and bulk-archiving. Also what's needed to use it from a phone: the password sign-in, the launchd service, the Tailscale address, update and status scripts, backups, the installable home-screen app, and CI.
-3. **Local model:** Ollama, model-based sorting, the Unsorted list, learning from corrections, settings for the model and retention, and clearing summaries and snippets of archived mail after the retention period.
+3. **Local model:** Ollama, model-based sorting, the Unsorted list, learning from corrections, settings for the confidence threshold and retention, and clearing summaries and snippets of archived mail after the retention period.
 4. **Today and alerts:** the Today page, the Priority strip, and settings for VIP senders, sender rules and alerts. Recruiter-match alerts come with the recruiter criteria in Milestone 6. (First built as a morning and evening digest with set times; changed to a live Today page, since nothing happened at those times and the Inbox already shows new mail.)
 5. **Unsubscribe queue:** the queue from stored inbox mail (no All Mail scan), one-click unsubscribe with its safety checks, and the follow-up check.
 6. **Recruiter log:** extracted details (read again for mail moved to Recruiter by hand), corrections by hand, filters, the recruiter criteria setting, and recruiter-match alerts.

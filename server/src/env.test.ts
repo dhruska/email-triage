@@ -1,12 +1,26 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { getFakeGmailUrl, getOllamaUrl } from './env.js';
+import { getFakeGmailUrl, getOllamaModel, getOllamaUrl } from './env.js';
 
 const ollamaUrl = process.env.OLLAMA_URL;
+const ollamaModel = process.env.OLLAMA_MODEL;
 
 afterEach(() => {
   delete process.env.FAKE_GMAIL_URL;
   if (ollamaUrl === undefined) delete process.env.OLLAMA_URL;
   else process.env.OLLAMA_URL = ollamaUrl;
+  if (ollamaModel === undefined) delete process.env.OLLAMA_MODEL;
+  else process.env.OLLAMA_MODEL = ollamaModel;
+});
+
+describe('getOllamaModel', () => {
+  it('uses the default model unless OLLAMA_MODEL names another', () => {
+    delete process.env.OLLAMA_MODEL;
+    expect(getOllamaModel()).toBe('qwen3.6:35b');
+    process.env.OLLAMA_MODEL = '  ';
+    expect(getOllamaModel()).toBe('qwen3.6:35b');
+    process.env.OLLAMA_MODEL = ' qwen3:8b ';
+    expect(getOllamaModel()).toBe('qwen3:8b');
+  });
 });
 
 describe('getFakeGmailUrl', () => {

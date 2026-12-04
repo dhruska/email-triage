@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_MODEL } from './model/names.js';
 
 // Variables already set in the environment take precedence over the .env file.
 config({ path: fileURLToPath(new URL('../../.env', import.meta.url)), quiet: true });
@@ -91,6 +92,12 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
  * Ollama's address. It must be on this machine, so email text never leaves it; to use another
  * Mac's Ollama while developing, forward it to a local port over SSH.
  */
+/**
+ * The Ollama model that sorts mail, set on the Mac in .env and read when the worker starts. The
+ * model client checks the name and refuses cloud models.
+ */
+export const getOllamaModel = () => process.env.OLLAMA_MODEL?.trim() || DEFAULT_MODEL;
+
 export function getOllamaUrl(): string {
   const url = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
   let parsed: URL;

@@ -20,10 +20,10 @@ function problemHelp(code: string): string | null {
     case 'MODEL_ERROR':
       return 'New mail keeps its rule category, or waits in Unsorted, until the model is back.';
     case 'MODEL_MISSING':
-      return 'Or choose a model you’ve already downloaded in Settings.';
+      return 'Or set OLLAMA_MODEL in .env on the Mac to a model you’ve already downloaded.';
     case 'MODEL_CLOUD':
     case 'MODEL_UNSUITABLE':
-      return 'Choose another model in Settings.';
+      return 'Set OLLAMA_MODEL in .env on the Mac to another model.';
     default:
       return null;
   }

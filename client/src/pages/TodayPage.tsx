@@ -142,7 +142,7 @@ function PriorityStrip({ alerts }: { alerts: Today['alerts'] }) {
                 ))}
               </div>
             </EmailLink>
-            <div className="flex shrink-0 gap-1">
+            <div className="-my-1 flex shrink-0 flex-col gap-1">
               <Button
                 variant="ghost"
                 size="icon-sm"

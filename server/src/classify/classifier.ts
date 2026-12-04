@@ -4,7 +4,6 @@ import { RECONNECT_CODES, type LazyGmail } from '../gmail/connection.js';
 import { emailForModel } from '../model/email-text.js';
 import { withTag } from '../model/names.js';
 import { ModelError, type ModelClient, type ModelInfo } from '../model/ollama.js';
-import { getAppSettings } from '../settings.js';
 import { loadSortSettings, updateSyncState } from '../sync/store.js';
 import {
   loadExamples,
@@ -30,6 +29,8 @@ const PER_EMAIL_PROBLEMS = new Set(['MODEL_BAD_REPLY', 'MODEL_TIMEOUT']);
 export interface ClassifierOptions {
   gmail: LazyGmail;
   model: ModelClient;
+  /** The Ollama model to use, from OLLAMA_MODEL in .env. */
+  modelName: string;
   now?: () => Date;
   log?: (text: string) => void;
   /** Tries per email before giving up on it. */
@@ -63,9 +64,9 @@ export function createClassifier(db: Db, options: ClassifierOptions) {
     log(`The local model isn’t available (${error.code}).`);
   }
 
-  /** Checks the chosen model, unless it's already been checked and the setting hasn't changed. */
+  /** Checks the model, unless it's already been checked and found ready. */
   async function ensureModel(): Promise<ModelInfo | null> {
-    const { model } = await getAppSettings(db);
+    const model = options.modelName;
     if (ready && withTag(ready.name) === withTag(model)) return ready;
     try {
       ready = await options.model.check(model);

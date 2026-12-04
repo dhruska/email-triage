@@ -67,7 +67,7 @@ Email Triage runs as you, in your login session, because the worker reads the Gm
    ollama pull qwen3.6:35b
    ```
 
-   To use another model, download it and choose it in the app's **Settings**. Cloud models, whose names end in `cloud`, aren't accepted.
+   To use another model, download it, set `OLLAMA_MODEL` to its name in `.env` (step 3), and restart the services with `deploy/install-service.sh`. **Settings** shows the model in use. Cloud models, whose names end in `cloud`, aren't accepted.
 
    The model takes memory only while it's sorting: Ollama loads it when mail arrives and frees the memory about a minute after the last email is sorted. On a Mac with less than 32 GB, choose a smaller model such as `qwen3:14b` (about 9 GB).
 
@@ -93,6 +93,8 @@ SECURE_COOKIES=true
 PUBLIC_URL=https://mail.your-tailnet.ts.net
 # Filled in under Backing up.
 BACKUP_DIRS=
+# Optional: the Ollama model that sorts mail, if not the default qwen3.6:35b.
+# OLLAMA_MODEL=qwen3.6:35b
 ```
 
 The server answers only to `PUBLIC_URL`'s host and to this Mac's own addresses, so requests through Tailscale are refused until `PUBLIC_URL` is right.
@@ -185,7 +187,7 @@ Once you've sorted some mail by hand, or added sender rules, measure the model a
 npm run model:eval
 ```
 
-It fetches each of those emails from Gmail, sorts it, and lets it go, printing only counts: how many it got right, by category and by how sure it was, and how long each took. Nothing is saved. Add `-- --model <name>` to try another downloaded model before switching to it in Settings, or `-- --limit 200` to measure more. If it's often right when it's unsure, lower **Confidence needed** in Settings; if it's often wrong when it's sure, raise it.
+It fetches each of those emails from Gmail, sorts it, and lets it go, printing only counts: how many it got right, by category and by how sure it was, and how long each took. Nothing is saved. Add `-- --model <name>` to try another downloaded model before switching to it in `.env`, or `-- --limit 200` to measure more. If it's often right when it's unsure, lower **Confidence needed** in Settings; if it's often wrong when it's sure, raise it.
 
 ## Updating
 
@@ -258,8 +260,8 @@ Start with `deploy/status.sh`, which checks each part.
 - **Email Triage doesn't answer**: read the end of its log, `~/Library/Logs/EmailTriage/com.emailtriage.server.log`. A wrong `DATABASE_URL` shows up there.
 - **Gmail sync shows a problem**: the message says what to do. Signing in again is `npm run gmail:sign-in`, at the Mac. If it happens every 7 days, the Google Cloud project is still in Testing; see [Setting up Google Cloud](google-cloud-setup.md). The worker's log is `~/Library/Logs/EmailTriage/com.emailtriage.worker.log`; it never contains email text.
 - **The app says the local model isn't running**: `brew services restart ollama`, then `npm run model:check`. Until it's back, new mail keeps its rule category or waits in Unsorted, and is sorted once the model returns.
-- **The model isn't downloaded**: `ollama pull` followed by the model's name in Settings.
-- **Sorting is slow or the Mac runs out of memory**: choose a smaller model in Settings, such as `qwen3:8b`, after downloading it. `npm run model:eval -- --model qwen3:8b` shows how well it sorts first.
+- **The model isn't downloaded**: `ollama pull` followed by the model's name, which Settings shows. Or set `OLLAMA_MODEL` in `.env` to one you have, then run `deploy/install-service.sh`.
+- **Sorting is slow or the Mac runs out of memory**: switch to a smaller model, such as `qwen3:8b`: download it, set `OLLAMA_MODEL=qwen3:8b` in `.env`, and run `deploy/install-service.sh`. `npm run model:eval -- --model qwen3:8b` shows how well it sorts first.
 - **"This address isn't one Email Triage answers to"**: `PUBLIC_URL` in `.env` doesn't match the address you opened. Fix it, then `deploy/install-service.sh`.
 - **Tailscale isn't serving**: `tailscale serve status`. If `svc:mail` is missing, run step 7's `tailscale serve --service=…` again.
 - **The address doesn't load**: check that Tailscale is connected on the device you're using, and that the grant in step 4 names the address you sign in to Tailscale with.

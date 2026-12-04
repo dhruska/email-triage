@@ -4,6 +4,7 @@ import { createDb } from '../../server/src/db/client';
 import { createClassifier } from '../../server/src/classify/classifier';
 import { createGmailClient } from '../../server/src/gmail/api';
 import { lazyGmail } from '../../server/src/gmail/connection';
+import { DEFAULT_MODEL } from '../../server/src/model/names';
 import { createModelClient } from '../../server/src/model/ollama';
 import { syncOnce } from '../../server/src/sync/sync';
 import { notifyNewAlerts } from '../../server/src/push/notify';
@@ -54,6 +55,7 @@ export async function classifyNow() {
     await createClassifier(db, {
       gmail: lazyGmail(async () => gmail),
       model: createModelClient({ url: FAKE_OLLAMA }),
+      modelName: DEFAULT_MODEL,
     }).drain();
   } finally {
     await close();

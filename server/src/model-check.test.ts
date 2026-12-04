@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { checkModel } from './model-check.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { checkModel, chosenModel } from './model-check.js';
 import { OLLAMA_TEST_URL, testModelClient, useFakeOllama } from './test/ollama.js';
 
 function run(
@@ -16,6 +16,21 @@ function run(
   });
   return { lines, done };
 }
+
+describe('the model model:check tries', () => {
+  const saved = process.env.OLLAMA_MODEL;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.OLLAMA_MODEL;
+    else process.env.OLLAMA_MODEL = saved;
+  });
+
+  it('is OLLAMA_MODEL from .env, unless --model names another', () => {
+    process.env.OLLAMA_MODEL = 'qwen3:8b';
+    expect(chosenModel([])).toBe('qwen3:8b');
+    expect(chosenModel(['--model', 'hermes4:14b'])).toBe('hermes4:14b');
+    expect(() => chosenModel(['--model'])).toThrow(/Give a model name/);
+  });
+});
 
 describe('model:check', () => {
   it('confirms the model and sorts the made-up emails', async () => {

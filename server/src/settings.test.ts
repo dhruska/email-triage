@@ -19,7 +19,6 @@ describe('settings', () => {
   it('starts with neutral defaults', async () => {
     expect(await getAppSettings(db)).toEqual(DEFAULT_SETTINGS);
     expect(DEFAULT_SETTINGS).toEqual({
-      model: 'qwen3.6:35b',
       confidenceThreshold: 0.7,
       retentionMonths: 12,
       alertVip: true,
@@ -44,7 +43,6 @@ describe('settings', () => {
   });
 
   it('saves and reads back each setting', async () => {
-    await setAppSetting(db, 'model', 'qwen3:8b');
     await setAppSetting(db, 'confidenceThreshold', 0.8);
     await setAppSetting(db, 'retentionMonths', 6);
     await setAppSetting(db, 'quietStart', '21:15');
@@ -57,7 +55,6 @@ describe('settings', () => {
     await setAppSetting(db, 'recruiterRemoteOk', true);
     expect(await getAppSettings(db)).toEqual({
       ...DEFAULT_SETTINGS,
-      model: 'qwen3:8b',
       confidenceThreshold: 0.8,
       retentionMonths: 6,
       quietStart: '21:15',
@@ -81,7 +78,6 @@ describe('settings', () => {
     expect(settingProblem('confidenceThreshold', 1.5)).toMatch(/between 0.5 and 0.95/);
     expect(settingProblem('retentionMonths', 0)).toMatch(/between 1 and 120/);
     expect(settingProblem('retentionMonths', 2.5)).toMatch(/between 1 and 120/);
-    expect(settingProblem('model', 'not a model!')).toMatch(/model name/);
     expect(settingProblem('quietStart', '7am')).toMatch(/such as 07:00/);
     expect(settingProblem('quietEnd', '24:00')).toMatch(/such as 07:00/);
     expect(settingProblem('billDueDays', 15)).toMatch(/between 1 and 14/);

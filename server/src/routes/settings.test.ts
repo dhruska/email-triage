@@ -50,18 +50,21 @@ describe('settings', () => {
   });
 
   it('saves changes', async () => {
-    const response = await save({ model: 'qwen3:8b', retentionMonths: 6 });
-    expect(response.json()).toMatchObject({
-      model: 'qwen3:8b',
-      retentionMonths: 6,
-      confidenceThreshold: 0.7,
-    });
+    const response = await save({ retentionMonths: 6 });
+    expect(response.json()).toMatchObject({ retentionMonths: 6, confidenceThreshold: 0.7 });
   });
 
   it('refuses a bad value without saving anything', async () => {
-    const response = await save({ model: 'qwen3:8b', confidenceThreshold: 2 });
+    const response = await save({ retentionMonths: 6, confidenceThreshold: 2 });
     expect(response.statusCode).toBe(400);
     expect(response.json().message).toMatch(/between 0.5 and 0.95/);
+    expect((await app.inject({ method: 'GET', url: '/api/settings' })).json().retentionMonths).toBe(
+      12,
+    );
+  });
+
+  it('won’t change the model, which is chosen on the Mac', async () => {
+    await save({ model: 'qwen3:8b', retentionMonths: 6 });
     expect((await app.inject({ method: 'GET', url: '/api/settings' })).json().model).toBe(
       'qwen3.6:35b',
     );

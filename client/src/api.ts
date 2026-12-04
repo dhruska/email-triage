@@ -179,6 +179,7 @@ export interface SyncStatus {
 }
 
 export interface Settings {
+  /** The model in use, chosen on the Mac with OLLAMA_MODEL in .env. Read-only here. */
   model: string;
   confidenceThreshold: number;
   retentionMonths: number;
@@ -298,7 +299,7 @@ export const api = {
   setCategory: (ids: string[], category: Category | null) =>
     request<{ updated: number }>('/messages/category', 'POST', { ids, category }),
   settings: () => request<Settings>('/settings'),
-  saveSettings: (changes: Partial<Omit<Settings, 'modelStatus'>>) =>
+  saveSettings: (changes: Partial<Omit<Settings, 'modelStatus' | 'model'>>) =>
     request<Settings>('/settings', 'POST', changes),
   learned: () => request<Learned>('/learned'),
   addSenderRule: (match: string, category: Category) =>

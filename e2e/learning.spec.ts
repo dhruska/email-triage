@@ -60,15 +60,11 @@ test('saves an email as an example for the model', async ({ page }) => {
   await expect(examples.getByText(/→ Needs you/)).toBeVisible();
 });
 
-test('changes settings, and explains a value it can’t use', async ({ page }) => {
+test('changes settings and keeps them', async ({ page }) => {
   await page.goto('/settings');
   await page.getByLabel('Clear summaries after (months)').fill('6');
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByText('Settings saved')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Clear summaries after (months)')).toHaveValue('6');
-
-  await page.getByLabel('Ollama model').fill('not a model!');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.getByRole('alert')).toContainText('Enter an Ollama model name');
 });

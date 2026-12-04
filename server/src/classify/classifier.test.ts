@@ -33,10 +33,11 @@ beforeEach(async () => {
 afterAll(close);
 
 const sync = () => syncOnce(db, testGmailClient(), { now: () => NOW });
-const classifier = () =>
+const classifier = (modelName = 'qwen3.6:35b') =>
   createClassifier(db, {
     gmail: lazyGmail(async () => testGmailClient()),
     model: testModelClient(),
+    modelName,
     now: () => NOW,
     log: (line) => logs.push(line),
   });
@@ -239,20 +240,9 @@ describe('problems', () => {
   });
 
   it('records a missing model with the command to download it', async () => {
-    await setAppSetting(db, 'model', 'qwen3:8b');
     await sync();
-    await classifier().drain();
+    await classifier('qwen3:8b').drain();
     expect((await getSyncState(db)).modelProblemMessage).toMatch(/ollama pull qwen3:8b/);
-  });
-
-  it('notices when the model setting changes', async () => {
-    await sync();
-    const sorter = classifier();
-    await sorter.checkModel();
-    ollama.models.push({ name: 'qwen3:8b', capabilities: ['completion'] });
-    await setAppSetting(db, 'model', 'qwen3:8b');
-    await sorter.drain();
-    expect(new Set(ollama.chats.map((c) => c.model))).toEqual(new Set(['qwen3:8b']));
   });
 
   it('gives up on an email after three bad replies, and moves on', async () => {

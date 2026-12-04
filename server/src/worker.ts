@@ -2,7 +2,13 @@ import { createClassifier } from './classify/classifier.js';
 import { clearOldText } from './classify/retention.js';
 import { checkFollowUps } from './unsubscribe/follow-up.js';
 import { createDb } from './db/client.js';
-import { getDatabaseUrl, getFakeGmailUrl, getOllamaUrl, getPushContact } from './env.js';
+import {
+  getDatabaseUrl,
+  getFakeGmailUrl,
+  getOllamaModel,
+  getOllamaUrl,
+  getPushContact,
+} from './env.js';
 import { connectGmail, lazyGmail } from './gmail/connection.js';
 import { createKeychain, createKeychainSecret } from './gmail/keychain.js';
 import { loadOrCreateVapidKeys, memoryStore, VAPID_ACCOUNT } from './push/keys.js';
@@ -37,6 +43,7 @@ const worker = createWorker(db, gmail, { log });
 const classifier = createClassifier(db, {
   gmail,
   model: createModelClient({ url: ollamaUrl }),
+  modelName: getOllamaModel(),
   log,
 });
 

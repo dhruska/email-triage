@@ -4,7 +4,7 @@ import { CATEGORIES, isCategory, type Category } from './categories.js';
 import { loadExamples } from './classify/store.js';
 import { createDb, type Db } from './db/client.js';
 import { messages } from './db/schema.js';
-import { getDatabaseUrl, getFakeGmailUrl, getOllamaUrl } from './env.js';
+import { getDatabaseUrl, getFakeGmailUrl, getOllamaModel, getOllamaUrl } from './env.js';
 import type { GmailClient } from './gmail/api.js';
 import { connectGmail } from './gmail/connection.js';
 import { createKeychain } from './gmail/keychain.js';
@@ -173,7 +173,7 @@ if (isMain(import.meta.url)) {
         db,
         gmail,
         model: createModelClient({ url: getOllamaUrl() }),
-        modelName: option(argv, '--model') ?? (await getAppSettings(db)).model,
+        modelName: option(argv, '--model') ?? getOllamaModel(),
         limit,
         log: console.log,
       });

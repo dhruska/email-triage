@@ -3,18 +3,16 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { isMain, runCli, UserError } from './cli.js';
 import type { Category } from './categories.js';
-import { createDb } from './db/client.js';
-import { getDatabaseUrl, getOllamaUrl } from './env.js';
+import { getOllamaModel, getOllamaUrl } from './env.js';
 import { emailForModel } from './model/email-text.js';
 import { createModelClient, type ModelClient } from './model/ollama.js';
-import { DEFAULT_SETTINGS, getAppSettings } from './settings.js';
 import type { MessageContent } from './gmail/content.js';
 
 /*
  * `npm run model:check`: confirms Ollama is running on this Mac with the chosen model, that the
  * model is local rather than a cloud model, and how well and how fast it sorts made-up emails,
  * including reading pay and remote from recruiter mail.
- * `-- --model <name>` tries another model without changing the setting.
+ * `-- --model <name>` tries another model without changing OLLAMA_MODEL in .env.
  */
 
 const sample = (
@@ -172,24 +170,13 @@ export async function checkModel(deps: ModelCheckDeps) {
   log('The local model is ready.');
 }
 
-/** The model to check: `--model <name>`, else the app's setting, else the default. */
-async function chosenModel(argv: string[]): Promise<string> {
+/** The model to check: `--model <name>`, else OLLAMA_MODEL in .env, else the default. */
+export function chosenModel(argv: string[]): string {
   const flag = argv.indexOf('--model');
-  if (flag !== -1) {
-    const name = argv[flag + 1];
-    if (!name) throw new UserError('Give a model name after --model, such as --model qwen3:8b');
-    return name;
-  }
-  try {
-    const { db, close } = createDb(getDatabaseUrl());
-    try {
-      return (await getAppSettings(db)).model;
-    } finally {
-      await close();
-    }
-  } catch {
-    return DEFAULT_SETTINGS.model;
-  }
+  if (flag === -1) return getOllamaModel();
+  const name = argv[flag + 1];
+  if (!name) throw new UserError('Give a model name after --model, such as --model qwen3:8b');
+  return name;
 }
 
 if (isMain(import.meta.url)) {
@@ -197,7 +184,7 @@ if (isMain(import.meta.url)) {
     const url = getOllamaUrl();
     await checkModel({
       client: createModelClient({ url }),
-      model: await chosenModel(process.argv.slice(2)),
+      model: chosenModel(process.argv.slice(2)),
       url,
       log: console.log,
       readServerConfig: () =>

@@ -46,7 +46,6 @@ const PUSH_SWITCHES = [
 /** Alerts, notifications, the model and retention; a form that saves only what changed. */
 function SettingsForm({ settings }: { settings: Settings }) {
   const queryClient = useQueryClient();
-  const [model, setModel] = useState(settings.model);
   const [threshold, setThreshold] = useState(String(settings.confidenceThreshold));
   const [months, setMonths] = useState(String(settings.retentionMonths));
   const [alerts, setAlerts] = useState({
@@ -91,7 +90,6 @@ function SettingsForm({ settings }: { settings: Settings }) {
   function submit(event: FormEvent) {
     event.preventDefault();
     const changes: Parameters<typeof api.saveSettings>[0] = {};
-    if (model.trim() !== settings.model) changes.model = model.trim();
     if (Number(threshold) !== settings.confidenceThreshold)
       changes.confidenceThreshold = Number(threshold);
     if (Number(months) !== settings.retentionMonths) changes.retentionMonths = Number(months);
@@ -331,12 +329,15 @@ function SettingsForm({ settings }: { settings: Settings }) {
         <p className="text-sm text-muted-foreground">
           Sorts new mail on the Mac running Email Triage. Email text never leaves that Mac.
         </p>
+        <p className="text-sm">
+          Model: <code>{settings.model}</code>
+        </p>
         <p role="status" className="text-sm">
           {status.problem ? (
             <span className="text-warning">{status.problem.message}</span>
           ) : status.ready ? (
             <>
-              Ready: {status.ready}
+              Ready
               {status.checkedAt && (
                 <span className="text-muted-foreground">
                   {' '}
@@ -348,21 +349,11 @@ function SettingsForm({ settings }: { settings: Settings }) {
             <span className="text-muted-foreground">Not checked yet.</span>
           )}
         </p>
-        <div className="space-y-1">
-          <Label htmlFor="model">Ollama model</Label>
-          <Input
-            id="model"
-            value={model}
-            onChange={(event) => setModel(event.target.value)}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-          <p className="text-xs text-muted-foreground">
-            Download it on the Mac first, such as <code>ollama pull {model || 'qwen3.6:35b'}</code>.
-            A new model sorts new mail; mail already sorted stays as it is.
-          </p>
-        </div>
+        <p className="text-xs text-muted-foreground">
+          To use another model, download it on the Mac (<code>ollama pull</code>), set{' '}
+          <code>OLLAMA_MODEL</code> in the Mac’s <code>.env</code> file, then run{' '}
+          <code>deploy/install-service.sh</code> to restart. Mail already sorted stays as it is.
+        </p>
         <div className="space-y-1">
           <Label htmlFor="threshold">Confidence needed</Label>
           <Input

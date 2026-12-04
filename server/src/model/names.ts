@@ -1,5 +1,8 @@
 /** Ollama model names, such as qwen3.6:35b. Kept apart from the client so the web app can use it. */
 
+/** The model used when OLLAMA_MODEL isn't set in .env. */
+export const DEFAULT_MODEL = 'qwen3.6:35b';
+
 const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._\-/:]{0,99}$/;
 
 /** True for names that are valid Ollama model names. */

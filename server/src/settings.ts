@@ -1,7 +1,6 @@
 import { inArray } from 'drizzle-orm';
 import type { Db } from './db/client.js';
 import { settings } from './db/schema.js';
-import { isModelName } from './model/names.js';
 
 /*
  * The app's own settings, stored in the database with neutral defaults. Nothing about a
@@ -9,8 +8,6 @@ import { isModelName } from './model/names.js';
  */
 
 export interface AppSettings {
-  /** The Ollama model that sorts mail. */
-  model: string;
   /** Under this, mail stays Unsorted with the model's guess shown. */
   confidenceThreshold: number;
   /** Months after leaving the inbox before an email's summary and snippet are cleared. */
@@ -43,7 +40,6 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  model: 'qwen3.6:35b',
   confidenceThreshold: 0.7,
   retentionMonths: 12,
   alertVip: true,
@@ -67,7 +63,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
 };
 
 const KEYS: Record<keyof AppSettings, string> = {
-  model: 'model',
   confidenceThreshold: 'confidence_threshold',
   retentionMonths: 'retention_months',
   alertVip: 'alert_vip',
@@ -103,8 +98,6 @@ export function settingProblem<K extends keyof AppSettings>(
   value: AppSettings[K],
 ): string | null {
   switch (key) {
-    case 'model':
-      return isModelName(String(value)) ? null : 'Enter an Ollama model name, such as qwen3.6:35b.';
     case 'confidenceThreshold':
       return typeof value === 'number' && value >= 0.5 && value <= 0.95
         ? null

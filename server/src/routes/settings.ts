@@ -7,6 +7,7 @@ import {
   settingsProblem,
   type AppSettings,
 } from '../settings.js';
+import { getOllamaModel } from '../env.js';
 import { getSyncState, resortStoredMessages } from '../sync/store.js';
 import { HttpError } from './http-error.js';
 
@@ -16,6 +17,8 @@ export function registerSettingsRoutes(app: FastifyInstance, db: Db) {
     const [values, state] = await Promise.all([getAppSettings(db), getSyncState(db)]);
     return {
       ...values,
+      // Chosen on the Mac in .env, not here; shown so you can see what sorts your mail.
+      model: getOllamaModel(),
       modelStatus: {
         ready: state.modelReady,
         checkedAt: state.modelCheckedAt,
@@ -37,7 +40,6 @@ export function registerSettingsRoutes(app: FastifyInstance, db: Db) {
           additionalProperties: false,
           minProperties: 1,
           properties: {
-            model: { type: 'string', maxLength: 100 },
             confidenceThreshold: { type: 'number' },
             retentionMonths: { type: 'integer' },
             alertVip: { type: 'boolean' },
