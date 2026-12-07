@@ -3,6 +3,7 @@ import { MessagePreview } from '@/components/MessagePreview';
 import { Button } from '@/components/ui/button';
 import { CATEGORY_NAMES } from '@/lib/categories';
 import { dueLabel, shortTime } from '@/lib/time';
+import { groupConversations, type Conversation } from '@/lib/conversations';
 import { useArchive } from '@/lib/useArchive';
 import { useKeep } from '@/lib/useKeep';
 import { cn } from '@/lib/utils';
@@ -198,15 +199,25 @@ function GroupCheckbox({
   );
 }
 
-/** Bulk and automated mail to clear: everything ticked to start with, archived with one button. */
+/**
+ * Bulk and automated mail to clear, one row per conversation: everything ticked to start with,
+ * archived with one button. Ticking, Keep and Archive all cover a conversation's suggested emails.
+ */
 function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
   const archive = useArchive();
   const keep = useKeep();
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
 
-  const all = groups.flatMap((group) => group.messages.map((m) => m.id));
-  const ticked = all.filter((id) => !unticked.has(id));
+  // Each email of a conversation is in the same group, so grouping within a group is enough.
+  const threaded = groups.map((group) => ({
+    ...group,
+    conversations: groupConversations(group.messages),
+  }));
+  const isTicked = (conversation: Conversation) =>
+    conversation.ids.every((id) => !unticked.has(id));
+  const all = threaded.flatMap((group) => group.conversations);
+  const ticked = all.filter(isTicked);
 
   function tick(ids: string[], on: boolean) {
     setUnticked((current) => {
@@ -220,8 +231,9 @@ function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
   }
 
   function archiveTicked() {
-    for (let start = 0; start < ticked.length; start += ARCHIVE_LIMIT) {
-      archive.mutate(ticked.slice(start, start + ARCHIVE_LIMIT));
+    const ids = ticked.flatMap((conversation) => conversation.ids);
+    for (let start = 0; start < ids.length; start += ARCHIVE_LIMIT) {
+      archive.mutate(ids.slice(start, start + ARCHIVE_LIMIT));
     }
     setUnticked(new Set());
   }
@@ -230,27 +242,28 @@ function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
     <Section title="Suggested to clear" count={all.length}>
       <div className={card}>
         <ul className="divide-y">
-          {groups.map((group) => {
+          {threaded.map((group) => {
             const name =
               group.category === 'unsubscribed'
                 ? 'From senders you unsubscribed from'
                 : CATEGORY_NAMES[group.category];
             const ids = group.messages.map((m) => m.id);
-            const tickedHere = ids.filter((id) => !unticked.has(id)).length;
+            const total = group.conversations.length;
+            const tickedHere = group.conversations.filter(isTicked).length;
             const isOpen = open.has(group.category);
             return (
               <li key={group.category}>
                 <div className="flex items-center gap-3 px-4 py-2.5">
                   <GroupCheckbox
                     label={`Clear ${name}`}
-                    checked={tickedHere === ids.length}
+                    checked={tickedHere === total}
                     some={tickedHere > 0}
                     onChange={(on) => tick(ids, on)}
                   />
                   <span className="min-w-0 flex-1 truncate text-sm">
                     {name}{' '}
                     <span className="text-muted-foreground tabular-nums">
-                      {tickedHere === ids.length ? ids.length : `${tickedHere} of ${ids.length}`}
+                      {tickedHere === total ? total : `${tickedHere} of ${total}`}
                     </span>
                   </span>
                   <Button
@@ -272,38 +285,53 @@ function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
                 </div>
                 {isOpen && (
                   <ul className="border-t bg-muted/40">
-                    {group.messages.map((message) => (
-                      <li key={message.id} className="flex items-center gap-3 py-2 pr-4 pl-11">
-                        <input
-                          type="checkbox"
-                          className="size-4 shrink-0 accent-[var(--primary)]"
-                          aria-label={`Clear “${message.subject || '(no subject)'}”`}
-                          checked={!unticked.has(message.id)}
-                          onChange={(event) => tick([message.id], event.target.checked)}
-                        />
-                        <Link
-                          to={`/m/${message.id}`}
-                          className="min-w-0 flex-1 text-sm outline-none focus-visible:underline"
+                    {group.conversations.map((conversation) => {
+                      const subject = conversation.subject || '(no subject)';
+                      const count = conversation.messages.length;
+                      return (
+                        <li
+                          key={conversation.threadId}
+                          className="flex items-center gap-3 py-2 pr-4 pl-11"
                         >
-                          <span className="block truncate">
-                            {message.subject || '(no subject)'}
-                          </span>
-                          <span className="block truncate text-xs text-muted-foreground">
-                            {message.fromName || message.fromAddress} ·{' '}
-                            {shortTime(message.receivedAt)}
-                          </span>
-                        </Link>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label={`Keep “${message.subject || '(no subject)'}” in the inbox`}
-                          title="Keep in the inbox; stop suggesting it"
-                          onClick={() => keep.mutate([message.id])}
-                        >
-                          <Bookmark /> Keep
-                        </Button>
-                      </li>
-                    ))}
+                          <input
+                            type="checkbox"
+                            className="size-4 shrink-0 accent-[var(--primary)]"
+                            aria-label={`Clear “${subject}”`}
+                            checked={isTicked(conversation)}
+                            onChange={(event) => tick(conversation.ids, event.target.checked)}
+                          />
+                          <Link
+                            to={`/m/${conversation.newest.id}`}
+                            className="min-w-0 flex-1 text-sm outline-none focus-visible:underline"
+                          >
+                            <span className="flex items-baseline gap-1.5">
+                              <span className="truncate">{subject}</span>
+                              {count > 1 && (
+                                <span
+                                  className="shrink-0 text-xs text-muted-foreground tabular-nums"
+                                  aria-label={`${count} emails`}
+                                >
+                                  {count}
+                                </span>
+                              )}
+                            </span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {conversation.senders.join(', ')} ·{' '}
+                              {shortTime(conversation.newest.receivedAt)}
+                            </span>
+                          </Link>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Keep “${subject}” in the inbox`}
+                            title="Keep in the inbox; stop suggesting it"
+                            onClick={() => keep.mutate(conversation.ids)}
+                          >
+                            <Bookmark /> Keep
+                          </Button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </li>

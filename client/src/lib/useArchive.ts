@@ -61,7 +61,13 @@ export function useArchive() {
       return { before, todayBefore };
     },
     onSuccess: (_result, ids, context) => {
-      const count = conversationCount(ids, context?.before?.messages);
+      // Counted by conversation, from whichever lists showed these emails.
+      const shown = [
+        ...(context?.before?.messages ?? []),
+        ...(context?.todayBefore?.alerts ?? []),
+        ...(context?.todayBefore?.suggested.flatMap((group) => group.messages) ?? []),
+      ];
+      const count = conversationCount(ids, shown);
       toast(count === 1 ? 'Archived' : `Archived ${count}`, {
         action: { label: 'Undo', onClick: () => unarchive.mutate(ids) },
       });

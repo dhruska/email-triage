@@ -98,6 +98,31 @@ test('archives the suggested batch except what was unticked, with Undo', async (
   await expect(batch.getByText('Acme Weekly: 5 ideas for a cozy winter')).toBeVisible();
 });
 
+test('suggests a conversation as one row, and archives all of it', async ({ page }) => {
+  const hike = [await idOf('Hike Sunday?'), await idOf('Re: Hike Sunday?')];
+  await page.goto('/inbox');
+  await page.getByRole('checkbox', { name: 'Select “Hike Sunday?”' }).check();
+  await page
+    .getByRole('toolbar', { name: 'Selected mail' })
+    .getByLabel('Move to')
+    .selectOption({ label: 'FYI' });
+  await expect(page.getByText('Moved to FYI')).toBeVisible();
+
+  await page.goto('/');
+  const batch = page.getByRole('region', { name: 'Suggested to clear' });
+  await batch.getByRole('button', { name: 'Show the emails in FYI' }).click();
+  await expect(batch.getByLabel(/^Clear “(Re: )?Hike Sunday\?”$/)).toHaveCount(1);
+  await expect(batch.getByLabel('2 emails')).toBeVisible();
+
+  // Untick everything else, then archive just the conversation.
+  for (const group of await batch.getByLabel(/^Clear (?!FYI)/).all()) await group.uncheck();
+  await batch.getByLabel('Clear FYI').uncheck();
+  await batch.getByLabel('Clear “Hike Sunday?”').check();
+  await batch.getByRole('button', { name: 'Archive all 1' }).click();
+  await expect(page.getByText('Archived', { exact: true })).toBeVisible();
+  for (const id of hike) await expect.poll(() => gmailLabels(id)).not.toContain('INBOX');
+});
+
 test('keeps an email in the inbox and stops suggesting it, with Undo', async ({ page }) => {
   const id = await idOf('Acme Weekly: the best of November');
   await page.goto('/');
