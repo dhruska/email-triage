@@ -23,6 +23,9 @@ const idList = {
 
 export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyGmail) {
   const withGmail = <T>(work: (client: GmailClient) => Promise<T>) => gmailCall(gmail, work);
+  /** The conversations these emails belong to. */
+  const threadsOf = (ids: string[]) =>
+    db.select({ threadId: messages.threadId }).from(messages).where(inArray(messages.id, ids));
 
   app.get<{ Querystring: { category?: string; limit?: number } }>(
     '/api/messages',
@@ -81,6 +84,43 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
         .set({ inInbox: false, leftInboxAt: new Date() })
         .where(inArray(messages.id, ids));
       return { archived: ids.length };
+    },
+  );
+
+  /**
+   * Keeps conversations in the inbox: Today stops suggesting them for clearing. Covers every inbox
+   * email of each conversation; Gmail doesn't change. Returns the emails kept, for Undo.
+   */
+  app.post<{ Body: { ids: string[] } }>(
+    '/api/messages/keep',
+    { schema: { body: idList } },
+    async (request) => {
+      const kept = await db
+        .update(messages)
+        .set({ keptAt: new Date() })
+        .where(
+          and(
+            eq(messages.inInbox, true),
+            isNull(messages.keptAt),
+            inArray(messages.threadId, threadsOf(request.body.ids)),
+          ),
+        )
+        .returning({ id: messages.id });
+      return { kept: kept.map((row) => row.id) };
+    },
+  );
+
+  /** Stops keeping these emails, so Today may suggest clearing them again. Also Keep's Undo. */
+  app.post<{ Body: { ids: string[] } }>(
+    '/api/messages/unkeep',
+    { schema: { body: idList } },
+    async (request) => {
+      const unkept = await db
+        .update(messages)
+        .set({ keptAt: null })
+        .where(inArray(messages.id, request.body.ids))
+        .returning({ id: messages.id });
+      return { unkept: unkept.length };
     },
   );
 

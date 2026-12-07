@@ -12,6 +12,8 @@ export interface Conversation {
   category: Category | null;
   /** True if any of its inbox emails is unread. */
   unread: boolean;
+  /** Every inbox email in it is kept, so Today never suggests clearing it. */
+  kept: boolean;
   /** The subject it started with. */
   subject: string;
   /** Who wrote its inbox emails, oldest first, each once. */
@@ -35,6 +37,7 @@ export function groupConversations(messages: MessageSummary[]): Conversation[] {
       ids: emails.map((email) => email.id),
       category: emails[0]!.category,
       unread: emails.some((email) => email.unread),
+      kept: emails.every((email) => email.kept),
       subject: oldestFirst[0]!.subject,
       senders: [...new Set(oldestFirst.map((email) => email.fromName || email.fromAddress))],
     };

@@ -13,8 +13,8 @@ export const CATEGORIES = [
 
 export type Category = (typeof CATEGORIES)[number];
 
-/** A filter: a category, Unsorted, or everything. */
-export type Filter = Category | 'unsorted' | 'all';
+/** A filter: a category, Unsorted, mail you kept, or everything. */
+export type Filter = Category | 'unsorted' | 'kept' | 'all';
 
 export const CATEGORY_NAMES: Record<Category | 'unsorted', string> = {
   needs_you: 'Needs you',

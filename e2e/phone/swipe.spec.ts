@@ -40,3 +40,13 @@ test('fits a phone screen without sideways scrolling', async ({ page }) => {
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('the selection toolbar fits a phone screen, Archive included', async ({ page }) => {
+  await page.goto('/inbox');
+  await page.getByRole('checkbox', { name: 'Select “Your water bill is due December 5”' }).check();
+  const archive = page
+    .getByRole('toolbar', { name: 'Selected mail' })
+    .getByRole('button', { name: 'Archive 1' });
+  const box = (await archive.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

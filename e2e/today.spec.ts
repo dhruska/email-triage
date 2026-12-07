@@ -98,6 +98,32 @@ test('archives the suggested batch except what was unticked, with Undo', async (
   await expect(batch.getByText('Acme Weekly: 5 ideas for a cozy winter')).toBeVisible();
 });
 
+test('keeps an email in the inbox and stops suggesting it, with Undo', async ({ page }) => {
+  const id = await idOf('Acme Weekly: the best of November');
+  await page.goto('/');
+  const batch = page.getByRole('region', { name: 'Suggested to clear' });
+  await batch.getByRole('button', { name: 'Show the emails in Newsletters & promos' }).click();
+  await batch
+    .getByRole('button', { name: 'Keep “Acme Weekly: the best of November” in the inbox' })
+    .click();
+  await expect(page.getByText('Kept in your inbox.', { exact: false })).toBeVisible();
+  await expect(batch.getByText('Acme Weekly: the best of November')).toHaveCount(0);
+  expect(await gmailLabels(id)).toContain('INBOX');
+
+  await page.reload();
+  await expect(batch.getByLabel('Clear Newsletters & promos')).toBeVisible();
+  await batch.getByRole('button', { name: 'Show the emails in Newsletters & promos' }).click();
+  await expect(batch.getByText('Acme Weekly: 5 ideas for a cozy winter')).toBeVisible();
+  await expect(batch.getByText('Acme Weekly: the best of November')).toHaveCount(0);
+
+  // Undo, from a fresh keep.
+  await batch
+    .getByRole('button', { name: 'Keep “Acme Weekly: 5 ideas for a cozy winter” in the inbox' })
+    .click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(batch.getByText('Acme Weekly: 5 ideas for a cozy winter')).toBeVisible();
+});
+
 test('points at mail that looks like spam rather than archiving it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Review in the inbox' }).click();

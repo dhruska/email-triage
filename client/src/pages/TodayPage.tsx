@@ -4,9 +4,10 @@ import { Button } from '@/components/ui/button';
 import { CATEGORY_NAMES } from '@/lib/categories';
 import { dueLabel, shortTime } from '@/lib/time';
 import { useArchive } from '@/lib/useArchive';
+import { useKeep } from '@/lib/useKeep';
 import { cn } from '@/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, BellOff, BellRing, ChevronDown } from 'lucide-react';
+import { Archive, BellOff, BellRing, Bookmark, ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
 import { toast } from 'sonner';
@@ -200,6 +201,7 @@ function GroupCheckbox({
 /** Bulk and automated mail to clear: everything ticked to start with, archived with one button. */
 function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
   const archive = useArchive();
+  const keep = useKeep();
   const [unticked, setUnticked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
 
@@ -291,6 +293,15 @@ function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
                             {shortTime(message.receivedAt)}
                           </span>
                         </Link>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`Keep “${message.subject || '(no subject)'}” in the inbox`}
+                          title="Keep in the inbox; stop suggesting it"
+                          onClick={() => keep.mutate([message.id])}
+                        >
+                          <Bookmark /> Keep
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -301,7 +312,7 @@ function SuggestedBatch({ groups }: { groups: Today['suggested'] }) {
         </ul>
         <div className="flex items-center gap-3 border-t px-4 py-3">
           <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-            Archived mail stays in Gmail’s All Mail.
+            Archived mail stays in Gmail’s All Mail. Keep anything you want to leave in the inbox.
           </p>
           <Button disabled={ticked.length === 0} onClick={archiveTicked}>
             <Archive /> Archive all {ticked.length}

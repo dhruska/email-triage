@@ -25,11 +25,25 @@ function message(
     confidence: null,
     priority: false,
     deadline: null,
+    kept: false,
     ...extra,
   };
 }
 
 describe('groupConversations', () => {
+  it('counts a conversation as kept only while every inbox email in it is', () => {
+    const [kept] = groupConversations([
+      message('a', 't1', { kept: true }),
+      message('b', 't1', { kept: true }),
+    ]);
+    expect(kept!.kept).toBe(true);
+    const [followedUp] = groupConversations([
+      message('c', 't1'),
+      message('a', 't1', { kept: true }),
+    ]);
+    expect(followedUp!.kept).toBe(false);
+  });
+
   const inbox = [
     message('c', 't1', { subject: 'Re: Hike Sunday?', unread: true, fromName: 'Sam Park' }),
     message('x', 't2', { subject: 'Your receipt', fromName: 'Acme Store', category: 'receipts' }),

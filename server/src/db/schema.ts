@@ -99,6 +99,11 @@ export const messages = pgTable(
     recruiterEdited: boolean('recruiter_edited').notNull().default(false),
     /** When its Priority alert was sent as a push notification, so it's sent only once. */
     pushedAt: timestamp('pushed_at', tz),
+    /**
+     * When you chose to keep it in the inbox: Today never suggests clearing it. Set on a whole
+     * conversation at once; a later email in it isn't kept until you keep it too.
+     */
+    keptAt: timestamp('kept_at', tz),
     /** When its Priority alert was cleared without archiving; the email stays in the inbox. */
     alertDismissedAt: timestamp('alert_dismissed_at', tz),
   },

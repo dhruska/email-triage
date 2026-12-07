@@ -19,12 +19,17 @@ export const summaryColumns = {
   confidence: messages.confidence,
   priority: messages.priority,
   deadline: messages.deadline,
+  kept: messages.keptAt,
 };
 
-/** A selected row as the app gets it: whether there's an unsubscribe header, not the header. */
-export function toSummary<T extends { hasUnsubscribe: string | null }>({
+/**
+ * A selected row as the app gets it: whether there's an unsubscribe header, not the header, and
+ * whether you kept it, not when.
+ */
+export function toSummary<T extends { hasUnsubscribe: string | null; kept: Date | null }>({
   hasUnsubscribe,
+  kept,
   ...row
 }: T) {
-  return { ...row, hasUnsubscribe: hasUnsubscribe !== null };
+  return { ...row, hasUnsubscribe: hasUnsubscribe !== null, kept: kept !== null };
 }

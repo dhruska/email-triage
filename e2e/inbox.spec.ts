@@ -77,6 +77,25 @@ test('moves mail to a category by hand', async ({ page }) => {
   await expect(row(page, 'Staff PM role at Acme (remote)')).toContainText('Recruiter');
 });
 
+test('keeps mail in the inbox, lists it under Kept, and stops keeping it', async ({ page }) => {
+  const id = await idOf('Your water bill is due December 5');
+  await page.goto('/inbox');
+  await page.getByRole('checkbox', { name: 'Select “Your water bill is due December 5”' }).check();
+  const toolbar = page.getByRole('toolbar', { name: 'Selected mail' });
+  await toolbar.getByRole('button', { name: 'Keep' }).click();
+  await expect(row(page, 'Your water bill is due December 5')).toContainText('Kept');
+  expect(await gmailLabels(id)).toContain('INBOX');
+
+  await page.getByRole('button', { name: /^Kept 1$/ }).click();
+  await expect(page).toHaveURL(/\?c=kept$/);
+  await expect(page.getByTestId('message-row')).toHaveCount(1);
+
+  await page.getByRole('checkbox', { name: 'Select “Your water bill is due December 5”' }).check();
+  await toolbar.getByRole('button', { name: 'Stop keeping' }).click();
+  await expect(page.getByText('No longer kept.', { exact: false })).toBeVisible();
+  await expect(page.getByTestId('message-row')).toHaveCount(0);
+});
+
 test('shows new mail after the next sync', async ({ page }) => {
   await page.goto('/inbox');
   await expect(page.getByText(/^Synced /)).toBeVisible();

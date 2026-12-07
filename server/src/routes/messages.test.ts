@@ -96,6 +96,39 @@ describe('archiving', () => {
   });
 });
 
+describe('keeping mail in the inbox', () => {
+  it('keeps the whole conversation, leaves Gmail alone, and Undo un-keeps just those', async () => {
+    const before = (await list()).json();
+    const hike = before.messages
+      .filter((m: { threadId: string }) => m.threadId === 'thread-hike')
+      .map((m: { id: string }) => m.id);
+    expect(hike.length).toBeGreaterThan(1);
+
+    const response = await post('/api/messages/keep', { ids: [hike[0]] });
+    expect([...response.json().kept].sort()).toEqual([...hike].sort());
+    const kept = (await list()).json().messages.filter((m: { kept: boolean }) => m.kept);
+    expect(kept.map((m: { id: string }) => m.id).sort()).toEqual([...hike].sort());
+    for (const id of hike) {
+      const [row] = await db.select().from(messages).where(eq(messages.id, id));
+      expect(row!.inInbox).toBe(true);
+    }
+
+    await post('/api/messages/unkeep', { ids: response.json().kept });
+    expect((await list()).json().messages.some((m: { kept: boolean }) => m.kept)).toBe(false);
+  });
+
+  it('reports only newly kept emails, so Undo leaves earlier keeps alone', async () => {
+    const [first] = (await list()).json().messages;
+    await post('/api/messages/keep', { ids: [first.id] });
+    expect((await post('/api/messages/keep', { ids: [first.id] })).json()).toEqual({ kept: [] });
+  });
+
+  it('refuses bad IDs', async () => {
+    expect((await post('/api/messages/keep', { ids: ['../etc'] })).statusCode).toBe(400);
+    expect((await post('/api/messages/unkeep', { ids: [] })).statusCode).toBe(400);
+  });
+});
+
 describe('changing a category by hand', () => {
   it('sets the category, or Unsorted, and remembers it was by hand', async () => {
     const id = await idOf('Staff PM role at Acme (remote)');

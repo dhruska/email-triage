@@ -21,6 +21,8 @@ export interface MessageSummary {
   confidence: number | null;
   priority: boolean;
   deadline: string | null;
+  /** You chose to keep it in the inbox, so Today never suggests clearing it. */
+  kept: boolean;
 }
 
 export interface Inbox {
@@ -295,6 +297,8 @@ export const api = {
   inbox: () => request<Inbox>('/messages'),
   thread: (id: string) => request<Thread>(`/messages/${encodeURIComponent(id)}/thread`),
   archive: (ids: string[]) => request<{ archived: number }>('/messages/archive', 'POST', { ids }),
+  keep: (ids: string[]) => request<{ kept: string[] }>('/messages/keep', 'POST', { ids }),
+  unkeep: (ids: string[]) => request<{ unkept: number }>('/messages/unkeep', 'POST', { ids }),
   unarchive: (ids: string[]) =>
     request<{ unarchived: number }>('/messages/unarchive', 'POST', { ids }),
   setCategory: (ids: string[], category: Category | null) =>

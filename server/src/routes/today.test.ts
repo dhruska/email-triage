@@ -306,6 +306,23 @@ describe('the Today page', () => {
     expect(await inBatch()).toEqual([pitch]);
   });
 
+  it('never suggests clearing kept mail, until a new email arrives in the conversation', async () => {
+    const proposal = await add({ category: 'fyi', threadId: 'quote' });
+    const inBatch = async () =>
+      ids(
+        (await today()).suggested.flatMap(
+          (group: { messages: Array<{ id: string }> }) => group.messages,
+        ),
+      );
+    expect(await inBatch()).toEqual([proposal]);
+
+    await app.inject({ method: 'POST', url: '/api/messages/keep', payload: { ids: [proposal] } });
+    expect(await inBatch()).toEqual([]);
+
+    const followUp = await add({ category: 'fyi', threadId: 'quote' });
+    expect(await inBatch()).toEqual([followUp]);
+  });
+
   it('returns what the inbox shows for each email, never more', async () => {
     const id = await add({
       summary: 'A short summary.',

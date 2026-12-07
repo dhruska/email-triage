@@ -111,10 +111,11 @@ export async function buildToday(db: Db, now: Date, timeZone = localTimeZone()) 
   const cleared = new Set(rows.filter((row) => row.alertDismissedAt).map((row) => row.id));
 
   /**
-   * Mail that still matters: an alert, the model's priority flag unless you cleared its alert, or
-   * a deadline that hasn't passed.
+   * Mail that still matters: mail you kept, an alert, the model's priority flag unless you cleared
+   * its alert, or a deadline that hasn't passed.
    */
   const stillMatters = (message: (typeof inbox)[number]) =>
+    message.kept ||
     message.reasons.length > 0 ||
     (message.priority && !cleared.has(message.id)) ||
     (message.deadline !== null && message.deadline >= today);

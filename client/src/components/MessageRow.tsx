@@ -134,15 +134,30 @@ export function MessageRow({
                 {count}
               </span>
             )}
+            {conversation.kept && (
+              <span
+                className={cn(
+                  'shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-foreground',
+                  !showCategory && 'ml-auto',
+                )}
+              >
+                Kept
+              </span>
+            )}
             {showCategory && (
-              <span className="ml-auto shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">
+              <span
+                className={cn(
+                  'shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground',
+                  !conversation.kept && 'ml-auto',
+                )}
+              >
                 {CATEGORY_NAMES[conversation.category ?? 'unsorted']}
               </span>
             )}
             <span
               className={cn(
                 'shrink-0 text-xs text-muted-foreground tabular-nums',
-                !showCategory && 'ml-auto',
+                !showCategory && !conversation.kept && 'ml-auto',
               )}
             >
               {shortTime(message.receivedAt)}

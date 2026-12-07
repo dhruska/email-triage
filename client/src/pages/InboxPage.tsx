@@ -5,10 +5,11 @@ import { Button } from '@/components/ui/button';
 import { CATEGORIES, CATEGORY_NAMES, type Category, type Filter } from '@/lib/categories';
 import { groupConversations, type Conversation } from '@/lib/conversations';
 import { useArchive } from '@/lib/useArchive';
+import { useKeep, useStopKeeping } from '@/lib/useKeep';
 import { useSetCategory } from '@/lib/useSetCategory';
 import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, X } from 'lucide-react';
+import { Archive, Bookmark, BookmarkX, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -19,12 +20,18 @@ const GROUP_ORDER: Array<Category | 'unsorted'> = [
 ];
 
 function isFilter(value: string | null): value is Filter {
-  return value === 'all' || value === 'unsorted' || CATEGORIES.includes(value as Category);
+  return (
+    value === 'all' ||
+    value === 'unsorted' ||
+    value === 'kept' ||
+    CATEGORIES.includes(value as Category)
+  );
 }
 
 /**
- * The inbox, one row per conversation, newest first, with category filters, multi-select and
- * swipe to archive. Selecting or archiving a conversation covers all its inbox emails.
+ * The inbox, one row per conversation, newest first, with category filters, a filter for mail you
+ * kept, multi-select and swipe to archive. Selecting, keeping or archiving a conversation covers
+ * all its inbox emails.
  */
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
@@ -33,18 +40,21 @@ export function InboxPage() {
   const inbox = useQuery({ queryKey: ['inbox'], queryFn: api.inbox, refetchInterval: 30_000 });
   const archive = useArchive();
   const setCategory = useSetCategory();
+  const keep = useKeep();
+  const stopKeeping = useStopKeeping();
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
-  // Newest first by each conversation's latest email, in every category or the one chosen.
-  const conversations = useMemo(
-    () =>
-      groupConversations(inbox.data?.messages ?? []).filter(
-        (conversation) => filter === 'all' || (conversation.category ?? 'unsorted') === filter,
-      ),
-    [inbox.data, filter],
+  const everything = useMemo(() => groupConversations(inbox.data?.messages ?? []), [inbox.data]);
+  // Newest first by each conversation's latest email: everything, kept mail, or one category.
+  const conversations = everything.filter(
+    (conversation) =>
+      filter === 'all' ||
+      (filter === 'kept' ? conversation.kept : (conversation.category ?? 'unsorted') === filter),
   );
+  const keptCount = everything.filter((conversation) => conversation.kept).length;
 
-  const listName = filter === 'all' ? 'All mail' : CATEGORY_NAMES[filter];
+  const listName =
+    filter === 'all' ? 'All mail' : filter === 'kept' ? 'Kept' : CATEGORY_NAMES[filter];
   const counts = inbox.data?.counts ?? {};
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const isChosen = (conversation: Conversation) => conversation.ids.every((id) => selected.has(id));
@@ -62,6 +72,14 @@ export function InboxPage() {
     });
   }
 
+  /** Keeps what's chosen, or stops keeping it when all of it is kept already. */
+  const allKept = chosenConversations.length > 0 && chosenConversations.every((c) => c.kept);
+  function keepChosen() {
+    if (allKept) stopKeeping.mutate(chosen);
+    else keep.mutate(chosen);
+    setSelected(new Set());
+  }
+
   function archiveIds(ids: string[]) {
     archive.mutate(ids);
     toggle(ids, false);
@@ -74,6 +92,9 @@ export function InboxPage() {
       name: CATEGORY_NAMES[key],
       count: counts[key] ?? 0,
     })),
+    ...(keptCount > 0 || filter === 'kept'
+      ? [{ value: 'kept' as const, name: 'Kept', count: keptCount }]
+      : []),
   ];
 
   return (
@@ -151,7 +172,7 @@ export function InboxPage() {
               <MessageRow
                 key={conversation.threadId}
                 conversation={conversation}
-                showCategory={filter === 'all'}
+                showCategory={filter === 'all' || filter === 'kept'}
                 selected={isChosen(conversation)}
                 onSelect={(on) => toggle(conversation.ids, on)}
                 onArchive={() => archiveIds(conversation.ids)}
@@ -179,16 +200,24 @@ export function InboxPage() {
             >
               <X />
             </Button>
-            <span className="text-sm tabular-nums">{chosenConversations.length} selected</span>
+            <span className="text-sm whitespace-nowrap tabular-nums">
+              {chosenConversations.length} selected
+            </span>
             <MoveToSelect
-              className="ml-auto"
+              className="ml-auto min-w-0 flex-1 sm:flex-none"
               onChange={(category) => {
                 setCategory.mutate({ ids: chosen, category });
                 setSelected(new Set());
               }}
             />
+            {/* On a phone the buttons show icons only; their names stay for screen readers. */}
+            <Button variant="outline" onClick={keepChosen}>
+              {allKept ? <BookmarkX /> : <Bookmark />}
+              <span className="max-sm:sr-only">{allKept ? 'Stop keeping' : 'Keep'}</span>
+            </Button>
             <Button onClick={() => archiveIds(chosen)}>
-              <Archive /> Archive {chosenConversations.length}
+              <Archive />
+              <span className="max-sm:sr-only">Archive</span> {chosenConversations.length}
             </Button>
           </div>
         </div>
