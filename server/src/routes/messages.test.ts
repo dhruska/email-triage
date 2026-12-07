@@ -161,6 +161,8 @@ describe('reading', () => {
       id,
       subject: 'Acme Weekly: 5 ideas for a cozy winter',
       fromName: 'Acme Weekly',
+      // For Apple Mail's message: links; read live, never stored.
+      messageId: `${id}@mail.example.com`,
       text: null,
       hasEmbeddedImages: false,
       unread: true,

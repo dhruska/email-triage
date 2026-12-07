@@ -85,6 +85,7 @@ export class FakeMailbox {
       { name: 'To', value: input.to ?? this.account },
       { name: 'Subject', value: input.subject },
       { name: 'Date', value: new Date(input.receivedAt).toUTCString() },
+      { name: 'Message-ID', value: `<${id}@mail.example.com>` },
       ...Object.entries(input.headers ?? {}).map(([name, value]) => ({ name, value })),
     ];
     const message: StoredMessage = {

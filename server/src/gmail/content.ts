@@ -9,6 +9,11 @@ export interface MessageContent {
   fromAddress: string;
   to: string;
   receivedAt: string;
+  /**
+   * Its Message-ID header without the angle brackets, which mail apps use to find it, as in
+   * Apple Mail's message: links. Null when the email has none.
+   */
+  messageId: string | null;
   /** The HTML version if there is one; shown in a sandboxed frame. */
   html: string | null;
   /** The plain-text version, used when there's no HTML. */
@@ -68,6 +73,8 @@ export function readContent(message: gmail_v1.Schema$Message): MessageContent {
     fromAddress: from.address,
     to: headerOf(message.payload, 'To'),
     receivedAt: new Date(Number(message.internalDate ?? 0)).toISOString(),
+    messageId:
+      /^\s*<?([^<>\s]+@[^<>\s]+)>?\s*$/.exec(headerOf(message.payload, 'Message-ID'))?.[1] ?? null,
     html,
     text,
     hasEmbeddedImages: hasEmbeddedImages || /src\s*=\s*["']?cid:/i.test(html ?? ''),

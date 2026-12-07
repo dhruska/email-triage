@@ -144,6 +144,8 @@ export interface MessageContent {
   fromAddress: string;
   to: string;
   receivedAt: string;
+  /** Its Message-ID header, for opening it in Apple Mail; null when it has none. */
+  messageId: string | null;
   html: string | null;
   text: string | null;
   hasEmbeddedImages: boolean;

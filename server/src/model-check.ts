@@ -27,6 +27,7 @@ const sample = (
   fromAddress,
   to: 'you@example.com',
   receivedAt: '2026-11-30T15:00:00.000Z',
+  messageId: null,
   html: null,
   text,
   hasEmbeddedImages: false,

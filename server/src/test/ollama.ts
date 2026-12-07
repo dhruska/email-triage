@@ -39,6 +39,7 @@ export function testEmail(overrides: Partial<MessageContent> = {}): MessageConte
     fromAddress: 'pat@acme.example',
     to: 'you@example.com',
     receivedAt: '2026-11-30T11:30:00.000Z',
+    messageId: null,
     html: null,
     text: 'Hi! We have a Staff PM opportunity at Acme. Are you open to a chat this week?',
     hasEmbeddedImages: false,

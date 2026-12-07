@@ -4,11 +4,12 @@ import { Button } from '@/components/ui/button';
 import { sortedBecause } from '@/lib/categories';
 import { EMAIL_FRAME_SANDBOX, emailDocument, hasRemoteImages } from '@/lib/emailFrame';
 import { shortTime } from '@/lib/time';
+import { appleMailLink, isAppleDevice } from '@/lib/appleMail';
 import { useArchive } from '@/lib/useArchive';
 import { useSetCategory } from '@/lib/useSetCategory';
 import { cn } from '@/lib/utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArrowLeft, ImageOff, Paperclip } from 'lucide-react';
+import { Archive, ArrowLeft, ImageOff, Mail, Paperclip } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
 
@@ -58,6 +59,9 @@ export function ReaderPage() {
   // Archiving covers the conversation's emails in the inbox; before it loads, the one opened.
   const inboxIds = thread.data ? emails.filter((e) => e.inInbox).map((e) => e.id) : [id];
   const subject = emails[0]?.subject || summary?.subject || '';
+  // The email that was opened, in Apple Mail, on Apple devices.
+  const openedId = emails.find((email) => email.id === id)?.messageId;
+  const mailLink = openedId && isAppleDevice() ? appleMailLink(openedId) : null;
 
   return (
     <main className="flex flex-1 flex-col">
@@ -65,9 +69,16 @@ export function ReaderPage() {
         <Button variant="ghost" size="icon-sm" aria-label="Back" title="Back" onClick={goBack}>
           <ArrowLeft />
         </Button>
+        {mailLink && (
+          <Button variant="ghost" size="sm" className="ml-auto" asChild>
+            <a href={mailLink} title="Open this email in Apple Mail">
+              <Mail /> <span className="max-sm:sr-only">Open in</span> Mail
+            </a>
+          </Button>
+        )}
         {summary && (
           <MoveToSelect
-            className="ml-auto"
+            className={cn('min-w-0 flex-1 sm:flex-none', !mailLink && 'ml-auto')}
             label="Category"
             value={summary.category}
             onChange={(category) => setCategory.mutate({ ids: [id], category })}
@@ -76,14 +87,14 @@ export function ReaderPage() {
         <Button
           variant="outline"
           size="sm"
-          className={summary ? '' : 'ml-auto'}
+          className={summary || mailLink ? '' : 'ml-auto'}
           disabled={inboxIds.length === 0}
           onClick={() => {
             archive.mutate(inboxIds);
             goBack();
           }}
         >
-          <Archive /> Archive
+          <Archive /> <span className="max-sm:sr-only">Archive</span>
         </Button>
       </div>
 
