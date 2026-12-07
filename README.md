@@ -1,8 +1,32 @@
 # Email Triage
 
-A private, self-hosted companion to Gmail. It runs on an always-on Mac at home, reached from your phone and laptop over Tailscale. It sorts incoming mail with rules and a local model, shows what needs you today with suggestions for what to clear, turns unsubscribing into a one-tap decision, keeps a log of recruiter outreach, and can send receipts to a budgeting app. It never sends or deletes mail, and email content goes only to Google, which already has it.
+A private, self-hosted companion to Gmail. It runs on an always-on Mac at home, and you reach it from your phone or laptop over Tailscale. It sorts your mail with rules and a model running on the Mac, shows what needs you today, suggests what to clear in one go, and makes unsubscribing a one-tap decision. It never sends or deletes mail, and email text never goes to a cloud AI service.
 
-This project is in early development. The [spec](docs/spec.md) describes what it will do and the order it's being built in. So far: Gmail sign-in, sync, rule-based sorting, and an inbox you can read, sort and archive from your phone.
+<p align="center">
+  <img src="docs/images/today.png" alt="The Today screen: a Priority strip with alerts for a direct question, a new sign-in, a bill due soon and a password reset, then a link to Needs you and a batch of mail suggested to clear, grouped by category." width="300">
+  &nbsp;&nbsp;
+  <img src="docs/images/inbox.png" alt="The Inbox: conversations newest first, each with its category and a one-sentence summary from the local model." width="300">
+</p>
+
+<p align="center"><em>Today and the Inbox on a phone, with made-up mail.</em></p>
+
+## What it does
+
+- **Sorts mail** into categories such as Needs you, Bills, Security, Recruiter, Receipts and Newsletters, using your VIP list and sender rules first, then built-in rules and a local model in [Ollama](https://ollama.com). Corrections you make teach it.
+- **Today** shows Priority alerts (VIPs, new sign-ins, bills due soon, direct questions with a deadline, recruiter outreach that meets your criteria), and a batch of everything else that's safe to clear, archived with one tap. Keep anything you want to leave in the inbox and it stops being suggested.
+- **Inbox** lists conversations newest first, each with a one-sentence summary. Swipe to archive, select several to archive, keep or recategorize them, and read conversations in a sandboxed view with remote images blocked.
+- **Unsubscribe** ranks senders by how much of their mail goes unread. One-click unsubscribe runs only after Gmail confirms the sender signed the request; otherwise you get the link.
+- **Recruiter log** records every recruiter conversation: company, role, level, pay, location and whether it's remote.
+- **Push notifications** for alerts, saying only why and who from, never the subject or text.
+
+### Privacy
+
+- The app reads, labels and archives. It never sends, drafts, trashes or deletes mail.
+- Classification runs on Ollama on the Mac itself; the app refuses cloud models.
+- It stores headers, labels, Gmail's snippet and the model's summary, not email bodies. Bodies are fetched live when you read or sort an email.
+- It's reachable only over your tailnet, behind a password.
+
+The [spec](docs/spec.md) has the full design. Everything in it is built except sending receipts to a budgeting app, which is on hold.
 
 ## Setup
 
@@ -34,7 +58,7 @@ You'll need macOS, [nvm](https://github.com/nvm-sh/nvm), Homebrew and Postgres 1
 
    Then open <http://localhost:5273>. To have a new made-up email arrive, run `curl -X POST http://127.0.0.1:4841/control/deliver`; the worker picks it up within a minute.
 
-4. **Use your own Gmail.** Follow [Setting up Google Cloud](docs/google-cloud-setup.md), then sign in, set the app's password, and start it. On your development machine, use a test Gmail account; your real mail belongs only on the always-on Mac.
+4. **Use your own Gmail.** Follow [Setting up Google Cloud](docs/google-cloud-setup.md), then sign in, set the app's password, and start it. On your development machine, use a test Gmail account; your real mail belongs only on the always-on Mac. Sorting with the model needs [Ollama](https://ollama.com) running with a model downloaded (`ollama pull qwen3.6:35b`, or set `OLLAMA_MODEL` in `.env` to a smaller one); without it, mail is sorted by rules alone. The fake Gmail in step 3 comes with a fake model, so it needs neither.
 
    ```sh
    npm run gmail:sign-in
