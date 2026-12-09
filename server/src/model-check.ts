@@ -80,6 +80,18 @@ export const SAMPLES: Array<{ expected: Category; email: MessageContent; job?: E
     job: { payMax: 180_000, remote: true },
   },
   {
+    // Hybrid isn't remote, even with a range in the body.
+    expected: 'recruiter',
+    email: sample(
+      'Engineering Manager, Payments (Denver)',
+      'Robin Hale',
+      'robin@search.example',
+      'Hi Pat, I’m hiring an Engineering Manager for a payments startup. It’s hybrid three days ' +
+        'a week in Denver, $190–230K base plus equity. Open to a quick chat? Robin',
+    ),
+    job: { payMax: 230_000, remote: false },
+  },
+  {
     expected: 'needs_you',
     email: sample(
       'Field trip form due Friday',

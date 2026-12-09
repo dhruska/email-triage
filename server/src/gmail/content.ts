@@ -29,10 +29,25 @@ function headerOf(part: Part | undefined, name: string): string {
   return part?.headers?.find((h) => h.name?.toLowerCase() === name.toLowerCase())?.value ?? '';
 }
 
-/** Decodes a part's body in its declared character set, falling back to UTF-8. */
+/** Character sets that senders often name by mistake for text that is really UTF-8. */
+const WESTERN = /^(iso-8859-1|latin1|us-ascii|ascii|windows-1252|cp1252)$/i;
+
+/**
+ * Decodes a part's body in its declared character set, falling back to UTF-8. Some senders label
+ * UTF-8 text as Latin-1, which turns "–" into "â€“"; when a Western charset is declared but the
+ * bytes are valid UTF-8 with characters beyond ASCII, they're read as UTF-8, as Gmail does. Real
+ * Latin-1 text with accented letters is almost never valid UTF-8, so it still decodes as declared.
+ */
 function decodeBody(part: Part): string {
   const data = Buffer.from(part.body?.data ?? '', 'base64url');
   const charset = /charset="?([^";\s]+)"?/i.exec(headerOf(part, 'Content-Type'))?.[1] ?? 'utf-8';
+  if (WESTERN.test(charset) && data.some((byte) => byte > 0x7f)) {
+    try {
+      return new TextDecoder('utf-8', { fatal: true }).decode(data);
+    } catch {
+      // Not UTF-8, so it really is the declared charset.
+    }
+  }
   try {
     return new TextDecoder(charset).decode(data);
   } catch {

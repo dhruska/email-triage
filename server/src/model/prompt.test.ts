@@ -54,12 +54,12 @@ describe('job details', () => {
     ['sorting', () => buildPrompt(email, [])],
     ['reading details again', () => buildRecruiterPrompt(email)],
   ])(
-    'asks for the same details when %s: pay from the subject too, and “up to” as a maximum',
+    'asks for the same details when %s: pay from the subject too, “up to” as a maximum, and hybrid as not remote',
     (_name, build) => {
       const system = build()[0]!.content;
       expect(system).toContain('read it too');
       expect(system).toContain('"Up to $150k" is a max of 150000 with min null');
-      expect(system).toContain('even if one office is hybrid');
+      expect(system).toContain('such as hybrid two days a week');
     },
   );
 });

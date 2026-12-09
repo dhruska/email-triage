@@ -67,7 +67,7 @@ export function guessRecruiter(subject: string, body: string) {
         ? { min: null, max: amount(upTo[1]!, upTo[2]!), currency: 'USD', period: 'year' }
         : null,
     location: /\bin (Seattle|New York|Austin|London)\b/.exec(text)?.[1] ?? null,
-    remote: /\bremote\b/i.test(text) ? true : null,
+    remote: /\bremote\b/i.test(text) ? true : /\b(hybrid|on-?site)\b/i.test(text) ? false : null,
   };
 }
 

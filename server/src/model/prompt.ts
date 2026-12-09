@@ -65,7 +65,7 @@ const RECRUITER_FIELDS = `Job details, each null when neither the subject nor th
 - level: the seniority, such as Senior, Staff or Director.
 - pay: the base pay as plain numbers (150000, not "150k"), its three-letter currency code, and whether it's per year, month or hour. Use min and max for a range, and the same number in both for a single figure. "Up to $150k" is a max of 150000 with min null; "from $120k" or "$120k+" is a min of 120000 with max null. Leave out equity and bonuses.
 - location: where the job is based.
-- remote: true if remote work is allowed anywhere, even if one office is hybrid; false if it's on-site only.`;
+- remote: true if the job can be done fully remote; false if it needs any time in an office, such as hybrid two days a week. A remote role with an optional office is still remote.`;
 
 const INSTRUCTIONS = `You sort one email into a category for the reader's inbox and summarize it. Reply with JSON only, matching the schema you were given.
 

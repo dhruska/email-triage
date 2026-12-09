@@ -29,3 +29,36 @@ describe('readContent', () => {
     expect(withMessageId('<a@b.example> <c@d.example>').messageId).toBeNull();
   });
 });
+
+const withBody = (bytes: Buffer, contentType: string) =>
+  readContent({
+    id: 'm1',
+    internalDate: '0',
+    payload: {
+      mimeType: 'text/plain',
+      headers: [
+        { name: 'From', value: 'Acme <jobs@acme.example>' },
+        { name: 'Content-Type', value: contentType },
+      ],
+      body: { data: bytes.toString('base64url') },
+    },
+  }).text;
+
+describe('reading the email text', () => {
+  it('reads UTF-8 text the sender mislabeled as Latin-1, so dashes don’t turn into â€“', () => {
+    const bytes = Buffer.from('$190–230K base plus equity', 'utf8');
+    expect(withBody(bytes, 'text/plain; charset=iso-8859-1')).toBe('$190–230K base plus equity');
+    expect(withBody(bytes, 'text/plain; charset="windows-1252"')).toBe(
+      '$190–230K base plus equity',
+    );
+  });
+
+  it('still reads real Latin-1 text as Latin-1', () => {
+    const bytes = Buffer.from('Café à Zürich', 'latin1');
+    expect(withBody(bytes, 'text/plain; charset=iso-8859-1')).toBe('Café à Zürich');
+  });
+
+  it('reads the charset the email declares', () => {
+    expect(withBody(Buffer.from('Grüße', 'utf8'), 'text/plain; charset=utf-8')).toBe('Grüße');
+  });
+});

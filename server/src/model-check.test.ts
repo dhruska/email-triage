@@ -41,10 +41,11 @@ describe('model:check', () => {
       `Checking Ollama at ${OLLAMA_TEST_URL} with the model qwen3.6:35b…`,
       '✓ qwen3.6:35b is downloaded and runs on this Mac (35B, Q4_K_M).',
       '✓ Ollama’s cloud features are turned off.',
-      'Sorting 5 made-up emails:',
+      'Sorting 6 made-up emails:',
       '  ✓ “Staff PM role at Acme (remote)”: recruiter (92% sure, 1.3s)',
       '  ✓ “Director of Data Platform at Acme | Up to $180k + bonus”: recruiter (92% sure, 1.3s), pay up to 180000 USD per year',
       '  ✓ “Re: Director of Data Platform at Acme”: recruiter (92% sure, 1.3s), pay up to 180000 USD per year, remote true',
+      '  ✓ “Engineering Manager, Payments (Denver)”: recruiter (92% sure, 1.3s), pay up to 230000 USD per year, remote false',
       '  ✓ “Field trip form due Friday”: needs_you (88% sure, 1.3s)',
       '  ✓ “Acme Weekly: 5 tips for winter”: newsletters (85% sure, 1.3s)',
       'The local model is ready.',
@@ -62,7 +63,7 @@ describe('model:check', () => {
     const fake = useFakeOllama();
     fake.answers.set('Field trip', { category: 'fyi', confidence: 0.9 });
     const { lines, done } = run();
-    await expect(done).rejects.toThrow(/got 4 of 5/);
+    await expect(done).rejects.toThrow(/got 5 of 6/);
     expect(lines).toContain(
       '  ✗ “Field trip form due Friday”: fyi (90% sure, 1.3s); expected needs_you',
     );
@@ -73,7 +74,7 @@ describe('model:check', () => {
     fake.answers.set('Up to $180k', { category: 'recruiter', confidence: 0.9 });
     fake.recruiterDetails.set('Up to $180k', { pay: null });
     const { lines, done } = run();
-    await expect(done).rejects.toThrow(/got 4 of 5.*job details/);
+    await expect(done).rejects.toThrow(/got 5 of 6.*job details/);
     expect(lines).toContain(
       '  ✗ “Director of Data Platform at Acme | Up to $180k + bonus”: recruiter (90% sure, 1.3s), no pay; expected pay up to 180000 USD per year',
     );
