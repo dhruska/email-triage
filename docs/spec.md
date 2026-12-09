@@ -9,6 +9,7 @@ A private, self-hosted companion to Gmail. It runs on an always-on Mac at home a
 - One-tap unsubscribe from senders you approve
 - A passive recruiter log, with alerts for roles that match your criteria
 - Receipts captured for an optional budgeting-app integration
+- Questions about your mail, old and new, answered by the local model with links to the emails it used
 
 ## Non-goals
 
@@ -45,7 +46,7 @@ Phone / laptop ──(Tailscale)──> Web app ──> Gmail API (read live, ar
                                                └──> Budgeting app webhook (optional)
 ```
 
-The web app and the worker are separate processes. Only the worker talks to the model.
+The web app and the worker are separate processes. Only the worker talks to the model: anything that needs it, such as sorting or answering a question, is queued in the database for the worker.
 
 ## Gmail integration
 
@@ -134,6 +135,7 @@ The model never triggers an action, so an email that tries to talk it into a cat
 | Unsubscribe queue | Senders ranked by volume, with Unsubscribe, Keep or Snooze                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Recruiter log     | Every Recruiter email, archived ones too, one row per conversation: company, role, level, pay, location, remote or not, and date. Filterable, each row linking to its email, with details correctable by hand. Not a tab: it opens from the Inbox's Recruiter category and from Settings                                                                                                                                                                                                                                                                                                                         |
 | Receipts          | Merchant, amount, date and status (pending, sent, skipped)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Ask               | A tab: type a question about your mail and get a short answer with links to the emails it came from, which open in the reader. Shows progress while the worker works ("Searching: roof quote", "Reading 3 emails") and lists your recent questions, each removable, with Clear all                                                                                                                                                                                                                                                                                                                               |
 | Settings          | VIP senders, sender rules, alert rules, recruiter criteria, notifications, the model in use (read-only) and its confidence threshold, retention, and the running version with an Update button                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 ## Unsubscribe flow
@@ -166,6 +168,28 @@ Alerts appear in the Priority strip at the top of Today. Each kind can be turned
 
 **Recruiter criteria.** A match is judged on the whole conversation, as the recruiter log shows it: each detail comes from the newest email that states it, so pay in a first email and "remote" in a follow-up count together. A conversation alerts once, on its newest email in the inbox. A match needs every criterion that's set, and stated pay. Pay is compared per year using the top of the range: hourly pay counts as 2,080 hours, monthly as 12 months. Pay in a currency other than the one chosen counts as not stated, since converting would mean asking an outside service. A place matches when the job's location mentions it, ignoring case. With "remote is fine" on, a remote role matches wherever it's based. A hybrid role, with set days in an office, isn't remote; a remote role with an optional office is. Details corrected by hand are used as they are and never overwritten by the model.
 
+## Ask your mail
+
+Ask a question in plain words, such as "When does my car registration expire?" or "What did the roofer quote us last spring?", and the local model finds the answer in your mail. It uses Gmail's own search, which already covers every email in the account, archived ones included, so the app keeps no index of its own.
+
+**How a question is answered**
+
+1. The web app saves the question and the worker picks it up. Only the worker talks to the model.
+2. The model chooses what to do, one step at a time, with read-only tools:
+   - **Search Gmail** with a Gmail search query (`from:`, `subject:`, `after:` and so on), returning up to 20 results as sender, subject, date and Gmail's snippet. Drafts, Spam and Trash are left out.
+   - **Read emails** from those results, fetched live and prepared as for sorting: plain text, quoted replies and signatures removed, cut to about 4,000 characters each.
+   - **Look up the app's own data:** stored mail by category, sender and date, the recruiter log and due dates, for questions such as "How many recruiters wrote this month?" These need no Gmail searches.
+3. If a search finds nothing useful, the model tries other words. Each question is limited to 4 searches and 10 emails read, and to 3 minutes.
+4. The answer is short and names the emails it came from; those links are checked to be emails the model actually read. When the mail doesn't say, the answer says it couldn't find it rather than guessing.
+
+Each question starts fresh: follow-up questions that build on an earlier answer aren't supported yet. The model thinks before answering here, unlike sorting, since planning searches benefits from it. An answer takes from about 20 seconds to 2 minutes on the default model.
+
+**Safety.** The tools only search and read, so an email that tries to steer the model can at worst produce a wrong answer, and the sources are there to check. The model can't archive, label, send or change settings from a question. Mail is shown to the model as data, with instructions inside it to be ignored, as for sorting. A question costs at most a few dozen Gmail quota units.
+
+**Notifications.** With notifications on, a finished answer can send "Your answer is ready," never the question or the answer.
+
+**Keeping answers.** Questions, answers and the links to their sources are kept for 6 months, then removed. Each can be removed sooner, and Clear all removes them all. Email text read to answer is never stored.
+
 ## Budgeting-app integration (optional)
 
 Receipts can be sent to a budgeting app as suggested transactions. It's off unless a webhook URL and API key are set in `.env`. [Pretty Penny](https://github.com/dhruska/pretty-penny) is the first supported target.
@@ -185,6 +209,7 @@ Receipts can be sent to a budgeting app as suggested transactions. It's off unle
 | Your choices: kept mail, cleared alerts         | Yes, as dates on each email                                                |
 | Learned examples (sender, subject, snippet)     | Yes, until removed in Settings                                             |
 | Extracted details (company, role, amount)       | Yes                                                                        |
+| Questions you ask, their answers and sources    | Yes, for 6 months or until removed                                         |
 | Attachments                                     | No                                                                         |
 | Gmail refresh token                             | Only in the macOS Keychain                                                 |
 
@@ -233,5 +258,9 @@ Develop on one machine, and run the app on an always-on Mac. Real mail only ever
 7. **Budgeting-app integration:** deferred. The webhook, the Amazon and Venmo parsers, and the Receipts screen are on hold; Pretty Penny would first need an endpoint to receive them.
 8. **Push notifications** for Priority alerts.
 9. **Auto-send** for trusted receipt parsers: deferred with Milestone 7.
+10. **Ask your mail:** built in this order:
+    1. Gmail search: a read-only `messages.list` with a query in `gmail/api.ts`, and the fake Gmail answering the same queries for tests.
+    2. The question queue and the worker's answer loop: tool calls to Ollama with the step, email and time limits, the app-data lookups, checked source links, and `npm run model:check` asking a made-up question.
+    3. The Ask tab: asking, progress, the answer with source links, recent questions with Remove and Clear all, removal after 6 months, and the "answer is ready" notification.
 
-Possible later options, not scheduled: category labels in Gmail (`Triage/…`), and sorting stored mail again after switching models.
+Possible later options, not scheduled: category labels in Gmail (`Triage/…`), sorting stored mail again after switching models, follow-up questions in Ask, and a local search index of subjects and snippets if Gmail search proves too literal for Ask.
