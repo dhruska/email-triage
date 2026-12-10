@@ -180,7 +180,7 @@ Ask a question in plain words, such as "When does my car registration expire?" o
    - **Read emails** from those results, fetched live and prepared as for sorting: plain text, quoted replies and signatures removed, cut to about 4,000 characters each.
    - **Look up the app's own data:** stored mail by category, sender and date, the recruiter log and due dates, for questions such as "How many recruiters wrote this month?" These need no Gmail searches.
 3. If a search finds nothing useful, the model tries other words. Each question is limited to 4 searches, 10 emails read (3 at a time) and 3 minutes of searching and reading. When a limit is reached, the model gets one last turn with no tools and answers from what it has, so a question always ends with an answer or with "couldn't find it".
-4. The answer is short and names the emails it came from; the model refers to emails by short references (e1, e2…) rather than Gmail IDs, and only emails it was shown in a search, a read or a lookup can be sources, so it can't cite one it made up. When the mail doesn't say, the answer says it couldn't find it rather than guessing.
+4. The answer is short and names the emails it came from; the model refers to emails by short references (e1, e2…) rather than Gmail IDs, and only emails it was shown in a search, a read or a lookup can be sources, so it can't cite one it made up. A source opens in the reader even if it never reached the inbox, for as long as its answer is kept. When the mail doesn't say, the answer says it couldn't find it rather than guessing.
 
 Each question starts fresh: follow-up questions that build on an earlier answer aren't supported yet. The model thinks before answering here, unlike sorting, since planning searches benefits from it. An answer takes from about 20 seconds to 2 minutes on the default model.
 
@@ -188,7 +188,7 @@ Each question starts fresh: follow-up questions that build on an earlier answer 
 
 **Safety.** The tools only search and read, so an email that tries to steer the model can at worst produce a wrong answer, and the sources are there to check. The model can't archive, label, send or change settings from a question. Mail is shown to the model as data, with instructions inside it to be ignored, as for sorting. A question costs at most a few dozen Gmail quota units.
 
-**Notifications.** With notifications on, a finished answer can send "Your answer is ready," never the question or the answer.
+**Notifications.** With notifications on, a finished question sends "Your answer is ready" (or "Your question couldn't be answered"), never the question or the answer, and opens it when tapped. Quiet hours don't hold it, since you just asked.
 
 **Keeping answers.** Questions, answers and the links to their sources are kept for 6 months, then removed. Each can be removed sooner, and Clear all removes them all. Email text read to answer is never stored.
 

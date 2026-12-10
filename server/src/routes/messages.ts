@@ -1,4 +1,5 @@
 import { and, countDistinct, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { sourceThreadId } from '../ask/store.js';
 import type { FastifyInstance } from 'fastify';
 import { CATEGORIES } from '../categories.js';
 import type { Db } from '../db/client.js';
@@ -168,8 +169,10 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
         .select({ threadId: messages.threadId })
         .from(messages)
         .where(eq(messages.id, id));
-      if (!row) throw new HttpError(404, 'That email is no longer in Email Triage.');
-      const thread = await withGmail((client) => client.threadContent(row.threadId));
+      // Mail found by Ask may never have reached the inbox; its answer knows the conversation.
+      const threadId = row?.threadId ?? (await sourceThreadId(db, id));
+      if (!threadId) throw new HttpError(404, 'That email is no longer in Email Triage.');
+      const thread = await withGmail((client) => client.threadContent(threadId));
       if (!thread || !thread.some((email) => email.id === id)) {
         throw new HttpError(404, 'That email is no longer in Gmail.');
       }
@@ -183,7 +186,7 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
       // Email content is never cached by the browser or anything in between.
       reply.header('cache-control', 'no-store');
       return {
-        threadId: row.threadId,
+        threadId,
         emails: thread.map(({ labelIds, ...email }) => ({
           ...email,
           unread: labelIds.includes('UNREAD'),

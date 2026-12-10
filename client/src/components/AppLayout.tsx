@@ -60,6 +60,7 @@ export function AppLayout() {
           { to: '/', name: 'Today' },
           { to: '/inbox', name: 'Inbox' },
           { to: '/unsubscribe', name: 'Unsubscribe' },
+          { to: '/ask', name: 'Ask' },
         ].map((tab) => (
           <NavLink
             key={tab.to}

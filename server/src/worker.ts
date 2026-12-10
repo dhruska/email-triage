@@ -15,6 +15,7 @@ import {
 import { connectGmail, lazyGmail } from './gmail/connection.js';
 import { createKeychain, createKeychainSecret } from './gmail/keychain.js';
 import { loadOrCreateVapidKeys, memoryStore, VAPID_ACCOUNT } from './push/keys.js';
+import { notifyAnswers } from './push/answers.js';
 import { notifyNewAlerts } from './push/notify.js';
 import { sendPush } from './push/send.js';
 import { createRateLimiter, WORKER_UNITS_PER_MINUTE } from './gmail/rate-limiter.js';
@@ -92,18 +93,21 @@ if (requeued > 0) log(`Asking ${requeued} interrupted question(s) again`);
 const pushKeys = fakeGmailUrl ? memoryStore() : createKeychainSecret(VAPID_ACCOUNT);
 const pushContact = getPushContact();
 
+/** Sends a notification to a device, signed with the push keys. */
+const sendToDevice = async (
+  device: Parameters<typeof sendPush>[0],
+  message: Parameters<typeof sendPush>[1],
+) =>
+  sendPush(device, message, {
+    keys: await loadOrCreateVapidKeys(pushKeys),
+    contact: pushContact,
+    fakeOrigin: fakeGmailUrl,
+  });
+
 /** Sends notifications for Priority alerts that appeared since the last minute. */
 async function notify() {
   try {
-    const { notified } = await notifyNewAlerts(db, {
-      now: new Date(),
-      send: async (device, message) =>
-        sendPush(device, message, {
-          keys: await loadOrCreateVapidKeys(pushKeys),
-          contact: pushContact,
-          fakeOrigin: fakeGmailUrl,
-        }),
-    });
+    const { notified } = await notifyNewAlerts(db, { now: new Date(), send: sendToDevice });
     if (notified > 0) log(`Sent notifications for ${notified} Priority alert(s)`);
   } catch (error) {
     log(`Couldn’t send notifications (${error instanceof Error ? error.name : 'error'})`);
@@ -166,6 +170,13 @@ async function askLoop() {
       answered = await asker.answerNext();
     } catch (error) {
       log(`Answering stopped unexpectedly (${error instanceof Error ? error.name : 'error'})`);
+    }
+    if (answered) {
+      try {
+        await notifyAnswers(db, { now: new Date(), send: sendToDevice });
+      } catch (error) {
+        log(`Couldn’t send a notification (${error instanceof Error ? error.name : 'error'})`);
+      }
     }
     // Straight on to the next question, or a short wait so a new one is picked up quickly.
     if (!answered) await sleep(ASK_POLL_MS);

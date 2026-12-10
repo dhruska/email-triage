@@ -4,6 +4,7 @@ import Fastify, { LogController, type FastifyInstance } from 'fastify';
 import { UserError } from './cli.js';
 import type { Db } from './db/client.js';
 import type { LazyGmail } from './gmail/connection.js';
+import { registerAskRoutes } from './routes/ask.js';
 import { registerAuthRoutes, type AuthOptions } from './routes/auth.js';
 import { registerTodayRoutes, type TodayOptions } from './routes/today.js';
 import { registerLearningRoutes } from './routes/learning.js';
@@ -129,6 +130,7 @@ export function buildApp(db: Db, options: AppOptions = {}) {
   registerSettingsRoutes(app, db);
   registerVipRoutes(app, db);
   registerRecruiterRoutes(app, db);
+  registerAskRoutes(app, db);
   registerPushRoutes(
     app,
     db,

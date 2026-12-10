@@ -16,14 +16,15 @@ A private, self-hosted companion to Gmail. It runs on an always-on Mac at home, 
 - **Today** shows Priority alerts (VIPs, new sign-ins, bills due soon, direct questions with a deadline, recruiter outreach that meets your criteria), and a batch of everything else that's safe to clear, archived with one tap. Keep anything you want to leave in the inbox and it stops being suggested.
 - **Inbox** lists conversations newest first, each with a one-sentence summary. Swipe to archive, select several to archive, keep or recategorize them, and read conversations in a sandboxed view with remote images blocked.
 - **Unsubscribe** ranks senders by how much of their mail goes unread. One-click unsubscribe runs only after Gmail confirms the sender signed the request; otherwise you get the link.
+- **Ask** answers questions about your mail, old and new ("What did the roofer quote us last spring?"). The local model searches Gmail, reads what it finds and answers with links to the emails it used, in a minute or two.
 - **Recruiter log** records every recruiter conversation: company, role, level, pay, location and whether it's remote.
 - **Push notifications** for alerts, saying only why and who from, never the subject or text.
 
 ### Privacy
 
 - The app reads, labels and archives. It never sends, drafts, trashes or deletes mail.
-- Classification runs on Ollama on the Mac itself; the app refuses cloud models.
-- It stores headers, labels, Gmail's snippet and the model's summary, not email bodies. Bodies are fetched live when you read or sort an email.
+- Sorting and Ask run on Ollama on the Mac itself; the app refuses cloud models.
+- It stores headers, labels, Gmail's snippet and the model's summary, not email bodies. Bodies are fetched live when you read or sort an email, or when Ask reads one. Ask's questions and answers are kept for 6 months.
 - It's reachable only over your tailnet, behind a password.
 
 The [spec](docs/spec.md) has the full design. Everything in it is built except sending receipts to a budgeting app, which is on hold.

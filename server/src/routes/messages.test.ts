@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { addQuestion } from '../ask/store.js';
 import { buildApp } from '../app.js';
 import { UserError } from '../cli.js';
 import { createDb } from '../db/client.js';
-import { messages } from '../db/schema.js';
+import { messages, questions } from '../db/schema.js';
 import { getTestDatabaseUrl } from '../env.js';
 import { FakeMailbox } from '../fake-gmail/mailbox.js';
 import { seedMailbox } from '../fake-gmail/seed.js';
@@ -215,6 +216,46 @@ describe('reading', () => {
   it('says so when the email isn’t one Email Triage knows', async () => {
     const response = await thread('made-up-id');
     expect(response.statusCode).toBe(404);
+  });
+
+  it('opens mail that never reached the inbox when a kept Ask answer gives it as a source', async () => {
+    const id = mailbox.deliver({
+      from: 'Hale Roofing <office@roofing.example>',
+      subject: 'Your roof estimate',
+      labels: [],
+      receivedAt: new Date('2026-04-02T15:00:00Z'),
+      text: 'The quote is $14,200.',
+    });
+    expect((await thread(id)).statusCode).toBe(404);
+
+    const question = await addQuestion(db, 'What was the roof quote?');
+    await db
+      .update(questions)
+      .set({
+        status: 'answered',
+        sources: [
+          {
+            id,
+            threadId: id,
+            fromName: 'Hale Roofing',
+            fromAddress: 'office@roofing.example',
+            subject: 'Your roof estimate',
+            receivedAt: '2026-04-02T15:00:00.000Z',
+          },
+        ],
+      })
+      .where(eq(questions.id, question.id));
+    const response = await thread(id);
+    expect(response.statusCode).toBe(200);
+    expect(response.json().emails[0]).toMatchObject({
+      id,
+      text: 'The quote is $14,200.',
+      inInbox: false,
+    });
+
+    // Once the answer is removed, so is the way in.
+    await post('/api/questions/remove', { id: question.id });
+    expect((await thread(id)).statusCode).toBe(404);
   });
 });
 

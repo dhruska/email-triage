@@ -1,5 +1,5 @@
 import { subMonths } from 'date-fns';
-import { and, asc, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, lt, sql } from 'drizzle-orm';
 import type { Db, Executor } from '../db/client.js';
 import { questions } from '../db/schema.js';
 
@@ -164,4 +164,18 @@ export async function removeOldQuestions(db: Executor, now: Date): Promise<numbe
     .where(lt(questions.createdAt, subMonths(now, KEEP_MONTHS)))
     .returning({ id: questions.id });
   return rows.length;
+}
+
+/**
+ * The conversation of an email an answer gave as a source, so the reader can open it even when
+ * it never reached the inbox. Null if no kept answer names it.
+ */
+export async function sourceThreadId(db: Executor, messageId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ sources: questions.sources })
+    .from(questions)
+    .where(sql`${questions.sources} @> ${JSON.stringify([{ id: messageId }])}::jsonb`)
+    .limit(1);
+  const source = (row?.sources as AskSource[] | undefined)?.find((s) => s.id === messageId);
+  return source?.threadId ?? null;
 }

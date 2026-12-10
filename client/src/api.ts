@@ -256,6 +256,36 @@ export interface UpdateInfo {
   } | null;
 }
 
+/** What the worker has done so far for a question. Matches server/src/ask/store.ts. */
+export type AskStep =
+  | { kind: 'search'; query: string; found: number }
+  | { kind: 'read'; count: number }
+  | { kind: 'lookup'; found: number };
+
+/** An email an answer came from. */
+export interface AskSource {
+  id: string;
+  threadId: string;
+  fromName: string;
+  fromAddress: string;
+  subject: string;
+  receivedAt: string;
+}
+
+export interface Question {
+  id: number;
+  question: string;
+  status: 'queued' | 'working' | 'answered' | 'failed';
+  steps: AskStep[];
+  answer: string | null;
+  /** False when the answer is that the mail doesn't say. */
+  found: boolean | null;
+  sources: AskSource[];
+  problem: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -363,6 +393,11 @@ export const api = {
   checkForUpdates: () =>
     request<{ current: Commit | null; pending: Commit[] }>('/update/check', 'POST'),
   startUpdate: () => request<{ requestedAt: string }>('/update/start', 'POST'),
+  questions: () => request<{ questions: Question[] }>('/questions'),
+  ask: (question: string) => request<{ question: Question }>('/questions', 'POST', { question }),
+  removeQuestion: (id: number) =>
+    request<{ removed: boolean }>('/questions/remove', 'POST', { id }),
+  clearQuestions: () => request<{ removed: number }>('/questions/clear', 'POST'),
   vipSenders: () =>
     request<{ vipSenders: Array<{ match: string; createdAt: string }> }>('/vip-senders'),
   addVipSender: (match: string) => request<{ moved: number }>('/vip-senders', 'POST', { match }),

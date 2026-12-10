@@ -1,6 +1,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import postgres from 'postgres';
 import { createDb } from '../../server/src/db/client';
+import { createAsker } from '../../server/src/ask/asker';
 import { createClassifier } from '../../server/src/classify/classifier';
 import { createGmailClient } from '../../server/src/gmail/api';
 import { lazyGmail } from '../../server/src/gmail/connection';
@@ -57,6 +58,25 @@ export async function classifyNow() {
       model: createModelClient({ url: FAKE_OLLAMA }),
       modelName: DEFAULT_MODEL,
     }).drain();
+  } finally {
+    await close();
+  }
+}
+
+/** Answers waiting Ask questions with the fake Ollama, as the worker would. */
+export async function answerNow() {
+  const { db, close } = createDb(testDatabaseUrl());
+  try {
+    const gmail = fakeGmailClient();
+    const asker = createAsker(db, {
+      gmail: lazyGmail(async () => gmail),
+      model: createModelClient({ url: FAKE_OLLAMA }),
+      modelName: DEFAULT_MODEL,
+      timeZone: 'America/Chicago',
+    });
+    while (await asker.answerNext()) {
+      // Every waiting question, oldest first.
+    }
   } finally {
     await close();
   }
