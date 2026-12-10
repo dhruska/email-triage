@@ -1,4 +1,4 @@
-import { Ollama } from 'ollama';
+import { Ollama, type Message, type Tool } from 'ollama';
 import { UserError } from '../cli.js';
 import {
   BadReplyError,
@@ -69,7 +69,31 @@ export interface ModelClient {
   ): Promise<ClassifyResult>;
   /** Only the job details of an email the user marked as recruiter outreach. */
   extractRecruiter(model: ModelInfo, email: EmailForModel): Promise<RecruiterDetails>;
+  /**
+   * One turn of Ask's answer loop. With `tools`, the model may call them; with `format`, it's
+   * offered no tools and its reply must match the schema. The model thinks first when it can, but
+   * its thinking is dropped: only the reply and tool calls come back.
+   */
+  askTurn(model: ModelInfo, messages: AskMessage[], options: AskTurnOptions): Promise<AskReply>;
 }
+
+/** A message in Ask's conversation with the model, including tool calls and their results. */
+export type AskMessage = Message;
+export type AskTool = Tool;
+
+export interface AskTurnOptions {
+  tools?: AskTool[];
+  format?: object;
+}
+
+export interface AskReply {
+  content: string;
+  toolCalls: Array<{ name: string; arguments: Record<string, unknown> }>;
+  durationMs: number;
+}
+
+/** Ask reads several emails in one conversation, so it needs more room than sorting one. */
+const ASK_CONTEXT = 32_768;
 
 export interface ModelClientOptions {
   /** Ollama's address on this Mac, from getOllamaUrl(). */
@@ -203,6 +227,34 @@ export function createModelClient(options: ModelClientOptions): ModelClient {
         const classification = parseClassification(response.message.content);
         return {
           ...classification,
+          durationMs: Math.round((response.total_duration ?? 0) / 1e6),
+        };
+      } catch (error) {
+        throw modelError(error, origin, model.name);
+      }
+    },
+
+    async askTurn(model, messages, options) {
+      try {
+        const response = await ollama.chat({
+          model: model.name,
+          messages,
+          ...(options.format ? { format: options.format } : { tools: options.tools ?? [] }),
+          stream: false,
+          // Planning searches is worth the extra time that thinking takes.
+          ...(model.thinking ? { think: true } : {}),
+          keep_alive: '5m',
+          options: { temperature: 0, num_ctx: ASK_CONTEXT },
+        });
+        return {
+          content: response.message.content ?? '',
+          toolCalls: (response.message.tool_calls ?? []).map((call) => ({
+            name: String(call.function?.name ?? ''),
+            arguments:
+              call.function?.arguments && typeof call.function.arguments === 'object'
+                ? (call.function.arguments as Record<string, unknown>)
+                : {},
+          })),
           durationMs: Math.round((response.total_duration ?? 0) / 1e6),
         };
       } catch (error) {

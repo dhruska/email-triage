@@ -48,8 +48,28 @@ describe('model:check', () => {
       '  ✓ “Engineering Manager, Payments (Denver)”: recruiter (92% sure, 1.3s), pay up to 230000 USD per year, remote false',
       '  ✓ “Field trip form due Friday”: needs_you (88% sure, 1.3s)',
       '  ✓ “Acme Weekly: 5 tips for winter”: newsletters (85% sure, 1.3s)',
+      'Asking a made-up question about them, as Ask does:',
+      expect.stringMatching(
+        /^ {2}✓ “When is the field trip permission slip due\?”: “From your mail: .*by Friday, December 4\..*” \(1 search\(es\), 1 source\(s\), \d+\.\ds\)$/,
+      ),
       'The local model is ready.',
     ]);
+  });
+
+  it('fails when the model can’t answer a made-up question for Ask', async () => {
+    const fake = useFakeOllama();
+    fake.askScript = [
+      {
+        toolCalls: [
+          { name: 'answer', arguments: { answer: 'No idea.', found: false, sources: [] } },
+        ],
+      },
+    ];
+    const { lines, done } = run();
+    await expect(done).rejects.toThrow(/couldn’t answer a made-up question/);
+    expect(lines.at(-1)).toMatch(
+      /^ {2}✗ “When is the field trip permission slip due\?”: “No idea\.”/,
+    );
   });
 
   it('suggests turning Ollama’s cloud features off', async () => {

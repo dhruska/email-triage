@@ -4,6 +4,10 @@ import { join } from 'node:path';
 import { isMain, runCli, UserError } from './cli.js';
 import type { Category } from './categories.js';
 import { getOllamaModel, getOllamaUrl } from './env.js';
+import { answerQuestion } from './ask/agent.js';
+import { localTimeZone } from './dates.js';
+import { gmailQuery } from './fake-gmail/search.js';
+import type { MessageHeaders } from './gmail/api.js';
 import { emailForModel } from './model/email-text.js';
 import { createModelClient, type ModelClient } from './model/ollama.js';
 import type { MessageContent } from './gmail/content.js';
@@ -11,7 +15,8 @@ import type { MessageContent } from './gmail/content.js';
 /*
  * `npm run model:check`: confirms Ollama is running on this Mac with the chosen model, that the
  * model is local rather than a cloud model, and how well and how fast it sorts made-up emails,
- * including reading pay and remote from recruiter mail.
+ * including reading pay and remote from recruiter mail, and whether it can answer a question
+ * about them for Ask.
  * `-- --model <name>` tries another model without changing OLLAMA_MODEL in .env.
  */
 
@@ -113,6 +118,53 @@ export const SAMPLES: Array<{ expected: Category; email: MessageContent; job?: E
   },
 ];
 
+/** A question about the samples with a known answer, for Ask. */
+export const ASK_SAMPLE = {
+  question: 'When is the field trip permission slip due?',
+  sourceSubject: 'Field trip form due Friday',
+  answer: /december 4|dec\.? 4|12[-/]0?4/i,
+};
+
+/** Ask's tools over the samples: Gmail search, reading and an empty app database. */
+function sampleTools() {
+  const emails = SAMPLES.map(({ email }, i) => ({ ...email, id: `sample-${i + 1}` }));
+  const searchable = emails.map((email) => ({
+    email,
+    labelIds: new Set<string>(),
+    internalDate: Date.parse(email.receivedAt),
+    headers: [
+      { name: 'From', value: `${email.fromName} <${email.fromAddress}>` },
+      { name: 'To', value: email.to },
+      { name: 'Subject', value: email.subject },
+    ],
+    text: email.text ?? '',
+  }));
+  return {
+    search: async (query: string): Promise<MessageHeaders[]> =>
+      searchable.filter(gmailQuery(query)).map(({ email }) => ({
+        id: email.id,
+        threadId: email.id,
+        labelIds: [],
+        receivedAt: new Date(email.receivedAt),
+        snippet: (email.text ?? '').slice(0, 140),
+        fromName: email.fromName,
+        fromAddress: email.fromAddress,
+        toHeader: email.to,
+        subject: email.subject,
+        listUnsubscribe: null,
+        listUnsubscribePost: null,
+        listId: null,
+        precedence: null,
+        autoSubmitted: null,
+      })),
+    read: async (id: string) => {
+      const email = emails.find((e) => e.id === id);
+      return email ? emailForModel(email) : null;
+    },
+    lookup: async () => ({ total: 0, rows: [] }),
+  };
+}
+
 export interface ModelCheckDeps {
   client: ModelClient;
   model: string;
@@ -178,6 +230,33 @@ export async function checkModel(deps: ModelCheckDeps) {
     throw new UserError(
       `The model got ${right} of ${SAMPLES.length} made-up emails right. It runs, but may not ` +
         'sort well or read job details well; try a larger model.',
+    );
+  }
+
+  log('Asking a made-up question about them, as Ask does:');
+  const started = Date.now();
+  const result = await answerQuestion({
+    question: ASK_SAMPLE.question,
+    model: deps.client,
+    modelInfo: info,
+    tools: sampleTools(),
+    now: new Date('2026-12-01T12:00:00Z'),
+    timeZone: localTimeZone(),
+  });
+  const searches = result.steps.filter((step) => step.kind === 'search').length;
+  const answered =
+    result.found &&
+    ASK_SAMPLE.answer.test(result.answer) &&
+    result.sources.some((source) => source.subject === ASK_SAMPLE.sourceSubject);
+  log(
+    `  ${answered ? '✓' : '✗'} “${ASK_SAMPLE.question}”: “${result.answer}” ` +
+      `(${searches} search(es), ${result.sources.length} source(s), ` +
+      `${((Date.now() - started) / 1000).toFixed(1)}s)`,
+  );
+  if (!answered) {
+    throw new UserError(
+      'The model sorts mail but couldn’t answer a made-up question from it, so Ask may not work ' +
+        'well; try a larger model.',
     );
   }
   log('The local model is ready.');

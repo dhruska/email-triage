@@ -3,7 +3,8 @@ import type { Category } from '../categories.js';
 /*
  * A stand-in for Ollama, for tests, browser tests and `npm run dev:fake-gmail`. It answers the
  * three calls the app makes (/api/tags, /api/show, /api/chat) and sorts made-up mail by keywords,
- * so no real model is needed. Tests can make it go offline, answer badly or list other models.
+ * so no real model is needed. For Ask it plays a simple search, read and answer loop, or follows a
+ * script a test gives it. Tests can make it go offline, answer badly or list other models.
  */
 
 export interface FakeModel {
@@ -33,6 +34,84 @@ export interface FakeChatRequest {
 }
 
 export const FAKE_DEFAULT_MODEL = 'qwen3.6:35b';
+
+/** A message in an Ask conversation, as the app sends it. */
+export interface FakeAskMessage {
+  role: string;
+  content: string;
+  tool_name?: string;
+  tool_calls?: Array<{ function: { name: string; arguments: Record<string, unknown> } }>;
+}
+
+/** One reply in an Ask conversation: tool calls, or text (JSON on the last turn). */
+export interface FakeAskReply {
+  content?: string;
+  toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }>;
+}
+
+/** A turn of an Ask conversation the fake received. */
+export interface FakeAskTurn {
+  messages: FakeAskMessage[];
+  /** The names of the tools offered; empty on the last turn. */
+  tools: string[];
+  format: unknown;
+  think: unknown;
+  options: unknown;
+}
+
+const STOP_WORDS = new Set(
+  (
+    'a an and are as at be did do does for from had has have how i in is it me my of on or our ' +
+    'the their them this to us was we were what when where which who why will with you your ' +
+    'about any ever get got last much many tell'
+  ).split(' '),
+);
+
+/** A few key words from a question, as a model might search for them. */
+export function keyWords(question: string): string {
+  return question
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s'-]/gu, ' ')
+    .split(/\s+/)
+    .filter((word) => word.length > 2 && !STOP_WORDS.has(word))
+    .slice(0, 3)
+    .join(' ');
+}
+
+/** The ids (e1, e2…) listed in a tool result. */
+const idsIn = (text: string) => [...text.matchAll(/^(e\d+) \|/gm)].map((m) => m[1]!);
+
+/**
+ * The fake's own Ask loop: search for the question's key words, read the first two results, then
+ * answer from the first email read. Good enough to try the Ask tab with made-up mail.
+ */
+export function defaultAskReply(messages: FakeAskMessage[], final: boolean): FakeAskReply {
+  const question = messages.find((m) => m.role === 'user')?.content ?? '';
+  const results = messages.filter((m) => m.role === 'tool');
+  const last = results.at(-1);
+  const readText = results
+    .filter((m) => m.tool_name === 'read_emails')
+    .map((m) => m.content)
+    .join('\n');
+  const readIds = [...readText.matchAll(/<email id="(e\d+)">/g)].map((m) => m[1]!);
+  const firstBody = /<email id="e\d+">\n(?:[^\n]*\n){3}\n([^\n]+)/.exec(readText)?.[1]?.trim();
+  const answer = (found: boolean) => ({
+    answer:
+      found && firstBody ? `From your mail: ${firstBody}` : 'I couldn’t find that in your mail.',
+    found: found && Boolean(firstBody),
+    sources: found ? readIds.slice(0, 2) : [],
+  });
+
+  if (final) return { content: JSON.stringify(answer(readIds.length > 0)) };
+  if (!last)
+    return { toolCalls: [{ name: 'search_mail', arguments: { query: keyWords(question) } }] };
+  if (last.tool_name === 'search_mail') {
+    const ids = idsIn(last.content).slice(0, 2);
+    if (ids.length === 0) return { toolCalls: [{ name: 'answer', arguments: answer(false) }] };
+    return { toolCalls: [{ name: 'read_emails', arguments: { ids } }] };
+  }
+  return { toolCalls: [{ name: 'answer', arguments: answer(readIds.length > 0) }] };
+}
 
 interface Guess {
   category: Category;
@@ -128,6 +207,13 @@ export class FakeOllama {
   answers = new Map<string, Guess>();
   /** Overrides some of the job details for subjects containing a key. */
   recruiterDetails = new Map<string, Partial<ReturnType<typeof guessRecruiter>>>();
+  /** Ask turns received. */
+  askTurns: FakeAskTurn[] = [];
+  /**
+   * Replies for Ask turns, used in order; once they run out, the fake's own loop takes over. A
+   * function is called with the conversation so far.
+   */
+  askScript: Array<FakeAskReply | ((turn: FakeAskTurn) => FakeAskReply)> = [];
 
   constructor() {
     this.reset();
@@ -139,6 +225,47 @@ export class FakeOllama {
     this.chats = [];
     this.answers.clear();
     this.recruiterDetails.clear();
+    this.askTurns = [];
+    this.askScript = [];
+  }
+
+  /** Answers one turn of an Ask conversation. */
+  private askReply(request: Record<string, unknown>): FakeReply {
+    const turn: FakeAskTurn = {
+      messages: (request.messages ?? []) as FakeAskMessage[],
+      tools: ((request.tools ?? []) as Array<{ function: { name: string } }>).map(
+        (t) => t.function.name,
+      ),
+      format: request.format,
+      think: request.think,
+      options: request.options,
+    };
+    this.askTurns.push(turn);
+    const scripted = this.askScript.shift();
+    const reply = scripted
+      ? typeof scripted === 'function'
+        ? scripted(turn)
+        : scripted
+      : defaultAskReply(turn.messages, turn.tools.length === 0);
+    return {
+      status: 200,
+      body: {
+        model: request.model,
+        created_at: '2026-12-01T00:00:00Z',
+        message: {
+          role: 'assistant',
+          content: reply.content ?? '',
+          ...(reply.toolCalls && {
+            tool_calls: reply.toolCalls.map((call) => ({
+              function: { name: call.name, arguments: call.arguments },
+            })),
+          }),
+        },
+        done: true,
+        done_reason: 'stop',
+        total_duration: 2_000_000_000,
+      },
+    };
   }
 
   private find(name: string) {
@@ -193,6 +320,17 @@ export class FakeOllama {
       const model = this.find(String(request.model ?? ''));
       if (!model)
         return { status: 404, body: { error: `model '${String(request.model)}' not found` } };
+      // Ask offers tools, or on its last turn asks for an answer in a schema with one.
+      const schema = request.format as { properties?: Record<string, unknown> } | undefined;
+      if (request.tools !== undefined || schema?.properties?.answer) {
+        if (this.mode === 'bad-reply') {
+          return {
+            status: 200,
+            body: { message: { role: 'assistant', content: 'Hmm.' }, done: true },
+          };
+        }
+        return this.askReply(request);
+      }
       const { subject, body: text } = readPrompt(
         (request.messages ?? []) as Array<{ role: string; content: string }>,
       );

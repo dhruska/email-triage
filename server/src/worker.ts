@@ -1,6 +1,9 @@
+import { createAsker } from './ask/asker.js';
+import { removeOldQuestions, requeueInterrupted } from './ask/store.js';
 import { createClassifier } from './classify/classifier.js';
 import { clearOldText } from './classify/retention.js';
 import { checkFollowUps } from './unsubscribe/follow-up.js';
+import { localTimeZone } from './dates.js';
 import { createDb } from './db/client.js';
 import {
   getDatabaseUrl,
@@ -21,7 +24,7 @@ import { createWorker } from './sync/worker.js';
 
 /*
  * The worker: a separate process that syncs Gmail every minute, sorts new mail with the local
- * model and clears old text daily, so neither a slow sync nor a slow model holds up the app. Sync and sorting run side by
+ * model, answers questions asked on the Ask tab and clears old text daily, so neither a slow sync nor a slow model holds up the app. Sync and sorting run side by
  * side and share one Gmail connection and rate limiter. It logs counts and problems only, never
  * email text.
  */
@@ -30,6 +33,8 @@ const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 /** How often the model is checked again with nothing to sort, so Settings stays current. */
 const MODEL_CHECK_MS = 10 * MINUTE_MS;
+/** How often the worker looks for a new question when none is waiting. */
+const ASK_POLL_MS = 2_000;
 const log = (text: string) => console.log(`${new Date().toISOString()} ${text}`);
 
 const { db, close } = createDb(getDatabaseUrl());
@@ -40,10 +45,13 @@ const gmail = lazyGmail(() =>
   connectGmail({ keychain: createKeychain(), limiter, fakeGmailUrl, warn: log }),
 );
 const worker = createWorker(db, gmail, { log });
-const classifier = createClassifier(db, {
+const model = createModelClient({ url: ollamaUrl });
+const classifier = createClassifier(db, { gmail, model, modelName: getOllamaModel(), log });
+const asker = createAsker(db, {
   gmail,
-  model: createModelClient({ url: ollamaUrl }),
+  model,
   modelName: getOllamaModel(),
+  timeZone: localTimeZone(),
   log,
 });
 
@@ -76,6 +84,9 @@ log(`Sorting with Ollama at ${ollamaUrl}`);
 // The rules may have changed with an update, so stored mail is sorted again at startup.
 const resorted = await resortStoredMessages(db);
 if (resorted > 0) log(`Sorted ${resorted} stored message(s) again with the current rules`);
+// Questions being answered when the worker last stopped are answered again.
+const requeued = await requeueInterrupted(db);
+if (requeued > 0) log(`Asking ${requeued} interrupted question(s) again`);
 
 // Push signing keys: the Keychain's, or throwaway ones that go to the fake Gmail's push service.
 const pushKeys = fakeGmailUrl ? memoryStore() : createKeychainSecret(VAPID_ACCOUNT);
@@ -112,6 +123,8 @@ async function syncLoop() {
       try {
         const cleared = await clearOldText(db, new Date());
         if (cleared > 0) log(`Cleared the text of ${cleared} email(s) past the retention period`);
+        const removed = await removeOldQuestions(db, new Date());
+        if (removed > 0) log(`Removed ${removed} question(s) older than 6 months`);
         // And: senders still sending more than 10 days after you unsubscribed.
         const ignoring = await checkFollowUps(db, new Date());
         if (ignoring.length > 0)
@@ -146,6 +159,19 @@ async function classifyLoop() {
   }
 }
 
-await Promise.all([syncLoop(), classifyLoop()]);
+async function askLoop() {
+  while (!stopping) {
+    let answered = false;
+    try {
+      answered = await asker.answerNext();
+    } catch (error) {
+      log(`Answering stopped unexpectedly (${error instanceof Error ? error.name : 'error'})`);
+    }
+    // Straight on to the next question, or a short wait so a new one is picked up quickly.
+    if (!answered) await sleep(ASK_POLL_MS);
+  }
+}
+
+await Promise.all([syncLoop(), classifyLoop(), askLoop()]);
 await close();
 log('Worker stopped');

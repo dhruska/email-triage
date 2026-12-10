@@ -174,13 +174,13 @@ Ask a question in plain words, such as "When does my car registration expire?" o
 
 **How a question is answered**
 
-1. The web app saves the question and the worker picks it up. Only the worker talks to the model.
+1. The web app saves the question and the worker picks it up within a couple of seconds, one question at a time. Only the worker talks to the model. A question being answered when the worker stops is answered again when it starts.
 2. The model chooses what to do, one step at a time, with read-only tools:
    - **Search Gmail** with a Gmail search query (`from:`, `subject:`, `after:` and so on), returning up to 20 results as sender, subject, date and Gmail's snippet. Drafts, Spam and Trash are left out.
    - **Read emails** from those results, fetched live and prepared as for sorting: plain text, quoted replies and signatures removed, cut to about 4,000 characters each.
    - **Look up the app's own data:** stored mail by category, sender and date, the recruiter log and due dates, for questions such as "How many recruiters wrote this month?" These need no Gmail searches.
-3. If a search finds nothing useful, the model tries other words. Each question is limited to 4 searches and 10 emails read, and to 3 minutes. When a limit is reached, the model gets one last turn with no tools and answers from what it has, so a question always ends with an answer or with "couldn't find it".
-4. The answer is short and names the emails it came from; those links are checked to be emails the model actually read. When the mail doesn't say, the answer says it couldn't find it rather than guessing.
+3. If a search finds nothing useful, the model tries other words. Each question is limited to 4 searches, 10 emails read (3 at a time) and 3 minutes of searching and reading. When a limit is reached, the model gets one last turn with no tools and answers from what it has, so a question always ends with an answer or with "couldn't find it".
+4. The answer is short and names the emails it came from; the model refers to emails by short references (e1, e2…) rather than Gmail IDs, and only emails it was shown in a search, a read or a lookup can be sources, so it can't cite one it made up. When the mail doesn't say, the answer says it couldn't find it rather than guessing.
 
 Each question starts fresh: follow-up questions that build on an earlier answer aren't supported yet. The model thinks before answering here, unlike sorting, since planning searches benefits from it. An answer takes from about 20 seconds to 2 minutes on the default model.
 

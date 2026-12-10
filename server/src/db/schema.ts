@@ -213,3 +213,40 @@ export const pushDevices = pgTable('push_devices', {
   createdAt: timestamp('created_at', tz).notNull().defaultNow(),
   lastUsedAt: timestamp('last_used_at', tz),
 });
+
+/**
+ * Questions asked on the Ask tab, queued for the worker, with their answers. Answers can quote
+ * mail, so they're removed after 6 months, or sooner by hand. Email text read to answer is never
+ * stored: only the steps taken (searches and counts), the answer and the emails it came from.
+ */
+export const questions = pgTable(
+  'questions',
+  {
+    id: serial().primaryKey(),
+    question: text().notNull(),
+    /** queued, working, answered or failed. */
+    status: text().notNull().default('queued'),
+    /** What the worker has done so far, for the progress shown while it works. */
+    steps: jsonb()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    answer: text(),
+    /** False when the answer is that the mail doesn't say. */
+    found: boolean(),
+    /** The emails the answer came from: Gmail IDs with their sender, subject and date. */
+    sources: jsonb()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Why it failed, in plain words, such as the model not running. */
+    problem: text(),
+    createdAt: timestamp('created_at', tz).notNull().defaultNow(),
+    startedAt: timestamp('started_at', tz),
+    finishedAt: timestamp('finished_at', tz),
+    /** When "Your answer is ready" was sent, so it's sent only once. */
+    pushedAt: timestamp('pushed_at', tz),
+  },
+  (table) => [
+    index('questions_status_idx').on(table.status, table.createdAt),
+    index('questions_created_idx').on(table.createdAt),
+  ],
+);
