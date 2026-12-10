@@ -22,6 +22,7 @@ test('all four tabs and an answer fit a phone screen without sideways scrolling'
 
   await page.getByLabel('Your question about your mail').fill('What was the roof quote?');
   await page.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByText('Waiting to start…')).toBeVisible();
   await answerNow();
   await expect(page.getByText('From your mail:')).toBeVisible();
   const overflow = await page.evaluate(

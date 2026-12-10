@@ -55,6 +55,7 @@ test('says plainly when the mail doesn’t have the answer', async ({ page }) =>
   await page.goto('/ask');
   await page.getByLabel('Your question about your mail').fill('When does my passport expire?');
   await page.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByText('Waiting to start…')).toBeVisible();
   await answerNow();
   const item = question(page, 'When does my passport expire?');
   await expect(item).toContainText('I couldn’t find that in your mail.');
@@ -66,12 +67,14 @@ test('explains a problem with the model, and can ask again', async ({ page }) =>
   await page.goto('/ask');
   await page.getByLabel('Your question about your mail').fill('What was the roof quote?');
   await page.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByText('Waiting to start…')).toBeVisible();
   await answerNow();
   const item = question(page, 'What was the roof quote?');
   await expect(item.getByRole('alert')).toContainText('The local model isn’t running');
 
   await setOllamaMode('ok');
   await item.getByRole('button', { name: 'Ask again' }).click();
+  await expect(page.getByText('Waiting to start…')).toBeVisible();
   await answerNow();
   await expect(question(page, 'What was the roof quote?').first()).toContainText('$14,200');
 });
@@ -97,6 +100,7 @@ test('opens the answer a notification points to', async ({ page }) => {
   await page.goto('/ask');
   await page.getByLabel('Your question about your mail').fill('What was the roof quote?');
   await page.getByRole('button', { name: 'Ask' }).click();
+  await expect(page.getByText('Waiting to start…')).toBeVisible();
   await answerNow();
   const id = await page.evaluate(async () => {
     const response = await fetch('/api/questions');
