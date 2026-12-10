@@ -58,6 +58,10 @@ export interface InboxMessage {
   receivedAt: Date;
 }
 
+/** The most results one Gmail search returns, and the longest query it takes. */
+export const SEARCH_MAX = 20;
+export const SEARCH_QUERY_MAX = 500;
+
 /** A message's metadata as sync stores it. */
 export interface MessageHeaders {
   id: string;
@@ -179,6 +183,24 @@ export function createGmailClient(auth: OAuth2Client, options: GmailClientOption
     }
   }
 
+  /** A message's headers, labels and snippet, or null if it no longer exists. */
+  async function messageHeaders(id: string): Promise<MessageHeaders | null> {
+    try {
+      const data = await rawCall(QUOTA_COST.messagesGetMetadata, () =>
+        api.users.messages.get({
+          userId: 'me',
+          id,
+          format: 'metadata',
+          metadataHeaders: [...SYNCED_HEADERS],
+        }),
+      );
+      return toHeaders(data);
+    } catch (error) {
+      if (googleErrorDetails(error).status === 404) return null;
+      throw gmailError(error);
+    }
+  }
+
   return {
     /** The signed-in address and Gmail's current history position. */
     async profile() {
@@ -197,23 +219,7 @@ export function createGmailClient(auth: OAuth2Client, options: GmailClientOption
       };
     },
 
-    /** A message's headers, labels and snippet, or null if it no longer exists. */
-    async messageHeaders(id: string): Promise<MessageHeaders | null> {
-      try {
-        const data = await rawCall(QUOTA_COST.messagesGetMetadata, () =>
-          api.users.messages.get({
-            userId: 'me',
-            id,
-            format: 'metadata',
-            metadataHeaders: [...SYNCED_HEADERS],
-          }),
-        );
-        return toHeaders(data);
-      } catch (error) {
-        if (googleErrorDetails(error).status === 404) return null;
-        throw gmailError(error);
-      }
-    },
+    messageHeaders,
 
     /** The headers one-click unsubscribe checks, or null if the message no longer exists. */
     async unsubscribeHeaders(id: string): Promise<UnsubscribeHeaders | null> {
@@ -297,6 +303,34 @@ export function createGmailClient(auth: OAuth2Client, options: GmailClientOption
           subject: header(data, 'Subject') || '(no subject)',
           receivedAt: new Date(Number(data.internalDate ?? 0)),
         }))
+        .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
+    },
+
+    /**
+     * Searches all mail with a Gmail search query, archived mail included, for Ask. Returns the
+     * headers, labels and snippet of up to `max` emails, newest first. Spam, Trash and drafts are
+     * left out. Read-only: it changes nothing.
+     */
+    async search(query: string, max = SEARCH_MAX): Promise<MessageHeaders[]> {
+      const q = query.trim();
+      if (!q) throw new Error('A Gmail search needs a query.');
+      if (q.length > SEARCH_QUERY_MAX) {
+        throw new Error(`A Gmail search query can be at most ${SEARCH_QUERY_MAX} characters.`);
+      }
+      const list = await call(QUOTA_COST.messagesList, () =>
+        api.users.messages.list({
+          userId: 'me',
+          // Gmail's OR binds tighter than the implied AND, so this applies to the whole query.
+          q: `${q} -in:drafts`,
+          maxResults: Math.min(Math.max(1, max), SEARCH_MAX),
+          includeSpamTrash: false,
+        }),
+      );
+      const ids = (list.messages ?? []).flatMap((message) => message.id ?? []);
+      const found = await Promise.all(ids.map((id) => messageHeaders(id)));
+      return found
+        .filter((message): message is MessageHeaders => message !== null)
+        .filter((message) => !message.labelIds.includes('DRAFT'))
         .sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
     },
 

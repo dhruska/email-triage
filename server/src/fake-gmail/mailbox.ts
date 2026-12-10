@@ -4,6 +4,7 @@
  * answers only the calls Email Triage makes. Anything else, such as sending, gets a 404, so a
  * mistake shows up as a failure rather than going unnoticed.
  */
+import { gmailQuery } from './search.js';
 
 export interface FakeMessageInput {
   id?: string;
@@ -217,7 +218,16 @@ export class FakeMailbox {
 
     if (request.method === 'GET' && path === 'messages') {
       const labels = params.getAll('labelIds');
-      const matching = this.sorted().filter((m) => labels.every((label) => m.labelIds.has(label)));
+      const query = params.get('q');
+      const matches = query ? gmailQuery(query) : () => true;
+      // Like Gmail, leaves out Spam and Trash unless asked for them.
+      const spamTrash = params.get('includeSpamTrash') === 'true';
+      const matching = this.sorted().filter(
+        (m) =>
+          labels.every((label) => m.labelIds.has(label)) &&
+          (spamTrash || (!m.labelIds.has('SPAM') && !m.labelIds.has('TRASH'))) &&
+          matches(m),
+      );
       const max = Math.min(Number(params.get('maxResults') ?? 100), 500);
       const start = Number(params.get('pageToken') ?? 0);
       const page = matching.slice(start, start + max);
