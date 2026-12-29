@@ -33,10 +33,15 @@ const addressBody = {
 } as const;
 
 /** What to show when the app won't, or can't, unsubscribe by itself. */
-function manual(options: UnsubscribeOptions, reason: string | null) {
+function manual(
+  options: UnsubscribeOptions,
+  reason: string | null,
+  blockedHost: string | null = null,
+) {
   return {
     status: 'manual' as const,
     reason,
+    blockedHost,
     link: options.link,
     mailto: options.mailto,
   };
@@ -99,7 +104,9 @@ export function registerUnsubscribeRoutes(
       try {
         await oneClick(options.link);
       } catch (error) {
-        if (error instanceof OneClickError) return manual(options, error.message);
+        if (error instanceof OneClickError) {
+          return manual(options, error.message, error.blockedHost);
+        }
         throw error;
       }
       await decide(db, address, 'unsubscribed', now(), { method: 'one-click' });

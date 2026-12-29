@@ -11,7 +11,7 @@ import { CATEGORY_NAMES, type Category } from '@/lib/categories';
 import { refreshMail } from '@/lib/useArchive';
 import { cn } from '@/lib/utils';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Archive, ExternalLink, Mail, MailX } from 'lucide-react';
+import { AlertTriangle, Archive, Copy, ExternalLink, Mail, MailX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 
@@ -22,6 +22,15 @@ const card = 'overflow-hidden border-y bg-card sm:mx-4 sm:rounded-lg sm:border';
 
 const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+async function copyBlockedHost(host: string) {
+  try {
+    await navigator.clipboard.writeText(host);
+    toast(`Copied ${host}`);
+  } catch {
+    toast.error(`Couldn’t copy. The address to allow is ${host}.`);
+  }
+}
 
 function Section({
   title,
@@ -200,8 +209,17 @@ function QueueRow({ sender }: { sender: QueueSender }) {
           {manual.reason && (
             <p className="flex gap-2 text-warning">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span>{manual.reason}</span>
+              <span className="min-w-0 break-words">{manual.reason}</span>
             </p>
+          )}
+          {manual.blockedHost && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void copyBlockedHost(manual.blockedHost!)}
+            >
+              <Copy /> Copy the blocked address
+            </Button>
           )}
           <p>
             {manual.link && manual.mailto
