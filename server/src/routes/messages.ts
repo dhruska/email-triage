@@ -6,12 +6,18 @@ import type { Db } from '../db/client.js';
 import { messages } from '../db/schema.js';
 import type { GmailClient } from '../gmail/api.js';
 import type { LazyGmail } from '../gmail/connection.js';
+import { inboxSenders, inboxWhere, senderAddress } from '../messages/senders.js';
 import { summaryColumns, toSummary } from '../messages/summary.js';
 import { setCategoryByHand } from '../sync/store.js';
 import { HttpError } from './http-error.js';
 import { withGmail as gmailCall } from './with-gmail.js';
 
 const UNSORTED = 'unsorted';
+/** Which part of the inbox to list. */
+const inboxFilter = {
+  category: { type: 'string', enum: [...CATEGORIES, UNSORTED] },
+  kept: { type: 'boolean' },
+} as const;
 const messageId = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,64}$' } as const;
 const idList = {
   type: 'object',
@@ -28,7 +34,9 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
   const threadsOf = (ids: string[]) =>
     db.select({ threadId: messages.threadId }).from(messages).where(inArray(messages.id, ids));
 
-  app.get<{ Querystring: { category?: string; limit?: number } }>(
+  app.get<{
+    Querystring: { category?: string; kept?: boolean; sender?: string; limit?: number };
+  }>(
     '/api/messages',
     {
       schema: {
@@ -36,22 +44,19 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
           type: 'object',
           additionalProperties: false,
           properties: {
-            category: { type: 'string', enum: [...CATEGORIES, UNSORTED] },
+            ...inboxFilter,
+            sender: { type: 'string', maxLength: 320 },
             limit: { type: 'integer', minimum: 1, maximum: 1000, default: 500 },
           },
         },
       },
     },
     async (request) => {
-      const { category, limit } = request.query;
-      const inInbox = eq(messages.inInbox, true);
-      const where =
-        category === undefined
-          ? inInbox
-          : and(
-              inInbox,
-              category === UNSORTED ? isNull(messages.category) : eq(messages.category, category),
-            );
+      const { category, kept, sender, limit } = request.query;
+      const where = and(
+        inboxWhere({ category, kept }),
+        sender === undefined ? undefined : eq(senderAddress, sender.toLowerCase()),
+      );
 
       const [rows, counts] = await Promise.all([
         db
@@ -64,7 +69,7 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
         db
           .select({ category: messages.category, count: countDistinct(messages.threadId) })
           .from(messages)
-          .where(inInbox)
+          .where(eq(messages.inInbox, true))
           .groupBy(messages.category),
       ]);
       return {
@@ -72,6 +77,16 @@ export function registerMessageRoutes(app: FastifyInstance, db: Db, gmail: LazyG
         counts: Object.fromEntries(counts.map((c) => [c.category ?? UNSORTED, c.count])),
       };
     },
+  );
+
+  app.get<{ Querystring: { category?: string; kept?: boolean } }>(
+    '/api/messages/senders',
+    {
+      schema: {
+        querystring: { type: 'object', additionalProperties: false, properties: inboxFilter },
+      },
+    },
+    async (request) => ({ senders: await inboxSenders(db, request.query) }),
   );
 
   app.post<{ Body: { ids: string[] } }>(

@@ -75,6 +75,78 @@ describe('GET /api/messages', () => {
   });
 });
 
+describe('GET /api/messages/senders', () => {
+  type Sender = { address: string; ids: string[]; keptIds: string[] };
+  const BANK = 'alerts@brightbank.example.com';
+  const senders = async (query = ''): Promise<Sender[]> => {
+    const response = await app.inject({ method: 'GET', url: `/api/messages/senders${query}` });
+    return response.json().senders;
+  };
+  const from = async (address: string, query = '') =>
+    (await senders(query)).find((sender) => sender.address === address);
+
+  it('covers the whole inbox, most emails first, unsubscribe or not', async () => {
+    const all = await senders();
+    const sizes = all.map((sender) => sender.ids.length);
+    expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
+    expect(all.flatMap((sender) => sender.ids)).toHaveLength(mailbox.inboxSize);
+    expect(all.find((sender) => sender.address === BANK)).toMatchObject({
+      name: 'Bright Bank',
+      unread: 1,
+      newestSubject: 'Your November statement is ready',
+      ids: [
+        await idOf('Your November statement is ready'),
+        await idOf('Autopay scheduled for your card'),
+      ],
+      keptIds: [],
+    });
+  });
+
+  it('counts senders beyond the emails the inbox list loads', async () => {
+    const [row] = await db.select().from(messages).where(eq(messages.fromAddress, BANK)).limit(1);
+    await db.insert(messages).values(
+      Array.from({ length: 1200 }, (_, n) => ({
+        ...row!,
+        id: `extra${n}`,
+        threadId: `extra${n}`,
+      })),
+    );
+    expect((await from(BANK))!.ids).toHaveLength(1202);
+  });
+
+  it('treats an address written in different cases as one sender', async () => {
+    const id = await idOf('Autopay scheduled for your card');
+    await db
+      .update(messages)
+      .set({ fromAddress: 'Alerts@BrightBank.example.com' })
+      .where(eq(messages.id, id));
+    expect((await from(BANK))!.ids).toHaveLength(2);
+    expect((await list(`?sender=${BANK}`)).json().messages).toHaveLength(2);
+  });
+
+  it('lists kept emails apart, and can show only those', async () => {
+    const kept = await idOf('Autopay scheduled for your card');
+    await post('/api/messages/keep', { ids: [kept] });
+    expect(await from(BANK)).toMatchObject({
+      ids: [await idOf('Your November statement is ready')],
+      keptIds: [kept],
+    });
+    expect(await senders('?kept=true')).toEqual([
+      expect.objectContaining({ address: BANK, ids: [], keptIds: [kept] }),
+    ]);
+    expect((await list(`?sender=${BANK}&kept=true`)).json().messages).toHaveLength(1);
+  });
+
+  it('covers only the chosen category, and leaves out archived mail', async () => {
+    const id = await idOf('Your November statement is ready');
+    await post('/api/messages/category', { ids: [id], category: 'fyi' });
+    expect((await from(BANK, '?category=fyi'))!.ids).toEqual([id]);
+    await post('/api/messages/archive', { ids: [id] });
+    expect(await from(BANK, '?category=fyi')).toBeUndefined();
+    expect((await app.inject('/api/messages/senders?category=made-up')).statusCode).toBe(400);
+  });
+});
+
 describe('archiving', () => {
   it('archives in Gmail and takes the mail out of the inbox list, and Undo puts it back', async () => {
     const ids = [await idOf('Ends tonight: 30% off everything'), await idOf('Your weekly digest')];

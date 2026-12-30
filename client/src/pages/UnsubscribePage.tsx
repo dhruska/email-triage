@@ -7,6 +7,7 @@ import {
 } from '@/api';
 import { MoveToSelect } from '@/components/MoveToSelect';
 import { Button } from '@/components/ui/button';
+import { emails, unarchiveAll } from '@/lib/archiveEmails';
 import { CATEGORY_NAMES, type Category } from '@/lib/categories';
 import { refreshMail } from '@/lib/useArchive';
 import { cn } from '@/lib/utils';
@@ -14,9 +15,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Archive, Copy, ExternalLink, Mail, MailX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-
-/** The most emails one unarchive request takes. */
-const ARCHIVE_LIMIT = 1000;
 
 const card = 'overflow-hidden border-y bg-card sm:mx-4 sm:rounded-lg sm:border';
 
@@ -73,20 +71,11 @@ function useRefresh() {
   };
 }
 
-/** Puts archived mail back in the inbox. */
-async function unarchiveAll(archived: string[]) {
-  for (let start = 0; start < archived.length; start += ARCHIVE_LIMIT) {
-    await api.unarchive(archived.slice(start, start + ARCHIVE_LIMIT));
-  }
-}
-
 /** Puts archived mail back and the sender back in the queue. */
 async function undoUnsubscribe(address: string, archived: string[]) {
   await unarchiveAll(archived);
   await api.undoSender(address);
 }
-
-const emails = (count: number) => `${count} ${count === 1 ? 'email' : 'emails'}`;
 
 /** Archives a sender's inbox mail without unsubscribing, with Undo. */
 function useArchiveSender(sender: QueueSender) {

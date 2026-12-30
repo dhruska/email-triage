@@ -1,15 +1,17 @@
 import { api } from '@/api';
 import { MessageRow } from '@/components/MessageRow';
+import { SenderGroups } from '@/components/SenderGroups';
 import { MoveToSelect } from '@/components/MoveToSelect';
 import { Button } from '@/components/ui/button';
 import { CATEGORIES, CATEGORY_NAMES, type Category, type Filter } from '@/lib/categories';
 import { groupConversations, type Conversation } from '@/lib/conversations';
+import { groupsBySender, rememberGroupsBySender } from '@/lib/senders';
 import { useArchive } from '@/lib/useArchive';
 import { useKeep, useStopKeeping } from '@/lib/useKeep';
 import { useSetCategory } from '@/lib/useSetCategory';
 import { cn } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, Bookmark, BookmarkX, X } from 'lucide-react';
+import { Archive, Bookmark, BookmarkX, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -31,7 +33,7 @@ function isFilter(value: string | null): value is Filter {
 /**
  * The inbox, one row per conversation, newest first, with category filters, a filter for mail you
  * kept, multi-select and swipe to archive. Selecting, keeping or archiving a conversation covers
- * all its inbox emails.
+ * all its inbox emails. Can be shown by sender instead, to clear a sender's mail at once.
  */
 export function InboxPage() {
   const [params, setParams] = useSearchParams();
@@ -43,6 +45,8 @@ export function InboxPage() {
   const keep = useKeep();
   const stopKeeping = useStopKeeping();
   const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const [grouped, setGrouped] = useState(groupsBySender);
 
   const everything = useMemo(() => groupConversations(inbox.data?.messages ?? []), [inbox.data]);
   // Newest first by each conversation's latest email: everything, kept mail, or one category.
@@ -97,6 +101,22 @@ export function InboxPage() {
       : []),
   ];
 
+  const groupToggle = (
+    <Button
+      size="sm"
+      variant={grouped ? 'default' : 'outline'}
+      className="ml-auto"
+      aria-pressed={grouped}
+      onClick={() => {
+        rememberGroupsBySender(!grouped);
+        setGrouped(!grouped);
+        setSelected(new Set());
+      }}
+    >
+      <Users /> Group by sender
+    </Button>
+  );
+
   return (
     <main className="flex-1 pb-24">
       <nav
@@ -133,19 +153,25 @@ export function InboxPage() {
         </p>
       )}
 
-      {inbox.isPending && <p className="px-4 py-8 text-center text-muted-foreground">Loading…</p>}
-      {inbox.isError && (
+      {grouped && (
+        <SenderGroups key={filter} filter={filter} listName={listName} toggle={groupToggle} />
+      )}
+
+      {!grouped && inbox.isPending && (
+        <p className="px-4 py-8 text-center text-muted-foreground">Loading…</p>
+      )}
+      {!grouped && inbox.isError && (
         <p role="alert" className="px-4 py-8 text-center text-negative">
           {inbox.error.message}
         </p>
       )}
-      {inbox.data && conversations.length === 0 && (
+      {!grouped && inbox.data && conversations.length === 0 && (
         <p className="px-4 py-16 text-center text-muted-foreground">
           {filter === 'all' ? 'Your inbox is empty.' : 'Nothing here.'}
         </p>
       )}
 
-      {conversations.length > 0 && (
+      {!grouped && conversations.length > 0 && (
         <section aria-label={listName} className="mb-4">
           <div className="flex items-center gap-3 px-4 pb-1.5">
             <input
@@ -166,6 +192,7 @@ export function InboxPage() {
                 {conversations.length}
               </span>
             </h2>
+            {groupToggle}
           </div>
           <ul className="overflow-hidden border-y bg-card sm:mx-4 sm:rounded-lg sm:border">
             {conversations.map((conversation) => (
@@ -185,7 +212,7 @@ export function InboxPage() {
         </section>
       )}
 
-      {chosen.length > 0 && (
+      {!grouped && chosen.length > 0 && (
         <div
           role="toolbar"
           aria-label="Selected mail"

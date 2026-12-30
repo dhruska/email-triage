@@ -110,3 +110,100 @@ test('shows new mail after the next sync', async ({ page }) => {
   await expect(page.getByTestId('message-row').first()).toContainText('Just arrived');
   await expect(row(page, 'Just arrived')).toContainText('Unsorted');
 });
+
+test.describe('grouped by sender', () => {
+  const STATEMENT = 'Your November statement is ready';
+  const AUTOPAY = 'Autopay scheduled for your card';
+  const bank = (page: Page) => page.getByRole('listitem', { name: 'Bright Bank' });
+
+  test('archives everything from one sender, with Undo, and remembers the view', async ({
+    page,
+  }) => {
+    const ids = [await idOf(STATEMENT), await idOf(AUTOPAY)];
+    await page.goto('/inbox');
+    await page.getByRole('button', { name: 'Group by sender' }).click();
+    await expect(page.getByTestId('message-row')).toHaveCount(0);
+    await expect(bank(page)).toContainText('2 emails · 1 unread');
+
+    await bank(page).getByRole('button', { name: 'Archive 2 emails from Bright Bank' }).click();
+    await expect(page.getByText('Archived 2 emails from Bright Bank')).toBeVisible();
+    await expect(bank(page)).toHaveCount(0);
+    for (const id of ids) expect(await gmailLabels(id)).not.toContain('INBOX');
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(bank(page)).toContainText('2 emails');
+    for (const id of ids) expect(await gmailLabels(id)).toContain('INBOX');
+
+    await page.reload();
+    await expect(bank(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Group by sender' }).click();
+    await expect(row(page, STATEMENT)).toBeVisible();
+  });
+
+  test('leaves out kept emails and unticked ones, even after reading one', async ({ page }) => {
+    await deliver({
+      from: 'Bright Bank <alerts@brightbank.example.com>',
+      subject: 'Your tax form is ready',
+      text: 'A made-up tax form.',
+      receivedAt: new Date().toISOString(),
+    });
+    await syncNow();
+    const [tax, statement, autopay] = [
+      await idOf('Your tax form is ready'),
+      await idOf(STATEMENT),
+      await idOf(AUTOPAY),
+    ];
+    await page.goto('/inbox');
+    await page.request.post('/api/messages/keep', { data: { ids: [tax] } });
+    await page.getByRole('button', { name: 'Group by sender' }).click();
+    await expect(bank(page)).toContainText('3 emails · 2 unread · 1 kept');
+    await expect(bank(page).getByRole('button', { name: /^Archive 2 emails/ })).toBeVisible();
+
+    await bank(page).getByRole('button', { name: 'Emails from Bright Bank', exact: true }).click();
+    const tick = (subject: string) =>
+      bank(page).getByRole('checkbox', { name: `Archive “${subject}”` });
+    await expect(tick('Your tax form is ready')).not.toBeChecked();
+    await tick(STATEMENT).uncheck();
+    await bank(page).getByRole('link', { name: AUTOPAY }).click();
+    await expect(page.getByRole('heading', { name: AUTOPAY })).toBeVisible();
+    await page.goBack();
+    await expect(tick(STATEMENT)).not.toBeChecked();
+
+    await bank(page).getByRole('button', { name: 'Archive 1 email from Bright Bank' }).click();
+    await expect(page.getByText('Archived 1 email from Bright Bank')).toBeVisible();
+    expect(await gmailLabels(autopay)).not.toContain('INBOX');
+    for (const id of [tax, statement]) expect(await gmailLabels(id)).toContain('INBOX');
+  });
+
+  test('doesn’t archive mail that arrived after the list was shown', async ({ page }) => {
+    await page.goto('/inbox');
+    await page.getByRole('button', { name: 'Group by sender' }).click();
+    await expect(bank(page)).toContainText('2 emails');
+    await deliver({
+      from: 'Bright Bank <alerts@brightbank.example.com>',
+      subject: 'Unusual activity on your card',
+      text: 'A made-up alert.',
+      receivedAt: new Date().toISOString(),
+    });
+    await syncNow();
+    await bank(page).getByRole('button', { name: 'Archive 2 emails from Bright Bank' }).click();
+    await expect(bank(page)).toContainText('1 email');
+    expect(await gmailLabels(await idOf('Unusual activity on your card'))).toContain('INBOX');
+  });
+
+  test('archives several senders, only within the chosen category', async ({ page }) => {
+    await page.goto('/inbox');
+    await page.getByRole('button', { name: 'Group by sender' }).click();
+    await page.getByRole('button', { name: /^Newsletters & promos \d+$/ }).click();
+    await expect(bank(page)).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'Select Acme Weekly' }).check();
+    await page.getByRole('checkbox', { name: 'Select Gadget Hub' }).check();
+    const toolbar = page.getByRole('toolbar', { name: 'Selected senders' });
+    await expect(toolbar).toContainText('2 senders');
+    await toolbar.getByRole('button', { name: /^Archive \d+ emails$/ }).click();
+    await expect(page.getByText(/^Archived \d+ emails from 2 senders$/)).toBeVisible();
+    await expect(toolbar).toHaveCount(0);
+    await expect(page.getByRole('listitem', { name: 'Acme Weekly' })).toHaveCount(0);
+    expect(await gmailLabels(await idOf(STATEMENT))).toContain('INBOX');
+  });
+});
