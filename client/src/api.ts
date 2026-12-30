@@ -1,4 +1,4 @@
-import type { Category } from './lib/categories';
+import type { Category, Filter } from './lib/categories';
 import { signInPath } from './lib/signIn';
 
 export interface MessageSummary {
@@ -29,6 +29,18 @@ export interface Inbox {
   messages: MessageSummary[];
   /** Inbox counts by category, with Unsorted under 'unsorted'. */
   counts: Record<string, number>;
+}
+
+/** One sender's mail in the inbox, or in the part of it being shown. */
+export interface InboxSender {
+  address: string;
+  name: string;
+  unread: number;
+  newestAt: string;
+  newestSubject: string;
+  /** Their emails, newest first, with the ones you kept apart. */
+  ids: string[];
+  keptIds: string[];
 }
 
 /** Why an email is on the Priority strip. */
@@ -323,12 +335,24 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
+function inboxQuery(filter: Filter, more: Record<string, string> = {}) {
+  const params = new URLSearchParams(more);
+  if (filter === 'kept') params.set('kept', 'true');
+  else if (filter !== 'all') params.set('category', filter);
+  return params.toString();
+}
+
 export const api = {
   session: () => request<{ signedIn: boolean; passwordSet: boolean }>('/auth/session'),
   login: (password: string) => request<void>('/auth/login', 'POST', { password }),
   logout: () => request<void>('/auth/logout', 'POST'),
   syncStatus: () => request<SyncStatus>('/sync'),
   inbox: () => request<Inbox>('/messages'),
+  inboxSenders: (filter: Filter) =>
+    request<{ senders: InboxSender[] }>(`/messages/senders?${inboxQuery(filter)}`),
+  /** One sender's inbox mail, newest first, up to 1,000 emails. */
+  inboxFrom: (sender: string, filter: Filter) =>
+    request<Inbox>(`/messages?${inboxQuery(filter, { sender, limit: '1000' })}`),
   thread: (id: string) => request<Thread>(`/messages/${encodeURIComponent(id)}/thread`),
   archive: (ids: string[]) => request<{ archived: number }>('/messages/archive', 'POST', { ids }),
   keep: (ids: string[]) => request<{ kept: string[] }>('/messages/keep', 'POST', { ids }),
