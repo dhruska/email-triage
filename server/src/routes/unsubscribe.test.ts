@@ -166,6 +166,7 @@ describe('unsubscribing', () => {
     expect(response.json()).toEqual({
       status: 'manual',
       reason: expect.stringMatching(/couldn’t confirm this email came from the sender/),
+      blockedHost: null,
       link: 'https://deals.example.com/unsubscribe?u=made-up',
       mailto: { address: 'unsubscribe@deals.example.com', subject: 'Unsubscribe', body: '' },
     });
@@ -188,10 +189,27 @@ describe('unsubscribing', () => {
     expect((await queue()).decided).toEqual([]);
   });
 
+  it('names the website a DNS filter blocked, and leaves the sender in the queue', async () => {
+    failWith = new OneClickError(
+      'The DNS filter blocked acmeweekly.example.com.',
+      'dns-blocked',
+      'acmeweekly.example.com',
+    );
+    const response = await post('/api/unsubscribe', { address: WEEKLY });
+    expect(response.json()).toMatchObject({
+      status: 'manual',
+      reason: 'The DNS filter blocked acmeweekly.example.com.',
+      blockedHost: 'acmeweekly.example.com',
+      link: 'https://acmeweekly.example.com/unsubscribe?u=made-up',
+    });
+    expect(addresses((await queue()).queue)).toContain(WEEKLY);
+  });
+
   it('gives the mailto address for the user to send, then archives when they say it’s done', async () => {
     expect((await post('/api/unsubscribe', { address: NEIGHBORS })).json()).toEqual({
       status: 'manual',
       reason: null,
+      blockedHost: null,
       link: null,
       mailto: { address: 'leave@neighbors.example.com', subject: 'Unsubscribe', body: '' },
     });

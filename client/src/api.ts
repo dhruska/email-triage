@@ -73,6 +73,8 @@ export type UnsubscribeResult =
       status: 'manual';
       /** Why the app didn't unsubscribe by itself, if it tried. */
       reason: string | null;
+      /** The website a DNS filter on the Mac blocked, to allow there. */
+      blockedHost: string | null;
       link: string | null;
       mailto: { address: string; subject: string; body: string } | null;
     };

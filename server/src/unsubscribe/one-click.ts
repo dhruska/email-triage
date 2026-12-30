@@ -20,13 +20,21 @@ import { BlockList, isIP } from 'node:net';
  */
 
 export type OneClickProblem =
-  'not-https' | 'private-address' | 'not-found' | 'timeout' | 'refused' | 'rejected';
+  | 'not-https'
+  | 'private-address'
+  | 'dns-blocked'
+  | 'not-found'
+  | 'timeout'
+  | 'refused'
+  | 'rejected';
 
 /** A one-click request that didn't go through; the app shows the link instead. */
 export class OneClickError extends Error {
   constructor(
     message: string,
     readonly problem: OneClickProblem,
+    /** The website a DNS filter blocked, for the user to allow there. */
+    readonly blockedHost: string | null = null,
   ) {
     super(message);
     this.name = 'OneClickError';
@@ -87,6 +95,11 @@ export function isPublicAddress(address: string): boolean {
   return !blocked.check(address, 'ipv6');
 }
 
+/** 0.0.0.0 or ::, which isn't a real destination: it's how DNS filters answer for a blocked site. */
+function isUnspecified(address: string): boolean {
+  return ['0.0.0.0', '::', '::ffff:0.0.0.0', '::ffff:0:0'].includes(address.toLowerCase());
+}
+
 export interface ResolvedAddress {
   address: string;
   family: 4 | 6;
@@ -135,6 +148,15 @@ export async function resolvePublic(hostname: string, resolve: Resolve = systemR
   }
   if (addresses.length === 0) {
     throw new OneClickError('The unsubscribe link’s website couldn’t be found.', 'not-found');
+  }
+  // Still refused, but with a reason the user can act on. An address written in the link itself
+  // never went through DNS, so it's refused as private below.
+  if (!isIP(bare) && addresses.every((entry) => isUnspecified(entry.address))) {
+    throw new OneClickError(
+      `The DNS filter on the Mac running Email Triage blocked ${bare}. Allow it in the filter and try again, or unsubscribe yourself.`,
+      'dns-blocked',
+      bare,
+    );
   }
   if (!addresses.every((entry) => isPublicAddress(entry.address))) {
     throw new OneClickError(

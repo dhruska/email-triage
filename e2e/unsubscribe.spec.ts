@@ -94,6 +94,32 @@ test('shows the link instead when the email can’t be verified', async ({ page 
   );
 });
 
+test('offers the address a DNS filter blocked, to copy', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  // The fake Gmail takes every one-click request, so the blocked answer is made up here.
+  await page.route('**/api/unsubscribe', (route) =>
+    route.request().method() === 'POST'
+      ? route.fulfill({
+          json: {
+            status: 'manual',
+            reason: 'The DNS filter blocked acmeweekly.example.com.',
+            blockedHost: 'acmeweekly.example.com',
+            link: 'https://acmeweekly.example.com/unsubscribe?u=made-up',
+            mailto: null,
+          },
+        })
+      : route.continue(),
+  );
+  await page.goto('/unsubscribe');
+  const weekly = row(page, 'Acme Weekly');
+  await weekly.getByRole('button', { name: 'Unsubscribe' }).click();
+  await expect(weekly).toContainText('The DNS filter blocked acmeweekly.example.com.');
+  await expect(weekly.getByRole('link', { name: 'Open the unsubscribe page' })).toBeVisible();
+  await weekly.getByRole('button', { name: 'Copy the blocked address' }).click();
+  await expect(page.getByText('Copied acmeweekly.example.com')).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('acmeweekly.example.com');
+});
+
 test('offers the unsubscribe email for you to send', async ({ page }) => {
   await page.goto('/unsubscribe');
   const news = row(page, 'Neighborhood News');

@@ -82,6 +82,27 @@ describe('resolvePublic', () => {
     ).rejects.toMatchObject({ problem: 'private-address' });
   });
 
+  it.each([
+    ['0.0.0.0', ['0.0.0.0']],
+    ['::', ['::']],
+    ['both', ['0.0.0.0', '::']],
+  ])('names the website when a DNS filter blocks it with %s', async (_name, answers) => {
+    await expect(resolvePublic('news.example.com', resolvesTo(...answers))).rejects.toMatchObject({
+      problem: 'dns-blocked',
+      blockedHost: 'news.example.com',
+      message: expect.stringContaining('blocked news.example.com'),
+    });
+  });
+
+  it('doesn’t blame a DNS filter for other private addresses', async () => {
+    for (const answers of [['127.0.0.1'], ['0.0.0.0', '10.0.0.5'], ['0.0.0.0', '1.1.1.1']]) {
+      await expect(resolvePublic('news.example.com', resolvesTo(...answers))).rejects.toMatchObject(
+        { problem: 'private-address', blockedHost: null },
+      );
+    }
+    await expect(resolvePublic('0.0.0.0')).rejects.toMatchObject({ problem: 'private-address' });
+  });
+
   it('refuses an address written directly in the link', async () => {
     await expect(resolvePublic('127.0.0.1')).rejects.toMatchObject({ problem: 'private-address' });
     await expect(resolvePublic('[::1]')).rejects.toMatchObject({ problem: 'private-address' });
@@ -131,6 +152,9 @@ describe('oneClickUnsubscribe', () => {
     await expect(
       oneClickUnsubscribe(LINK, { resolve: resolvesTo('192.168.1.10') }),
     ).rejects.toMatchObject({ problem: 'private-address' });
+    await expect(
+      oneClickUnsubscribe(LINK, { resolve: resolvesTo('0.0.0.0') }),
+    ).rejects.toMatchObject({ problem: 'dns-blocked' });
     expect(contacted).toBe(false);
   });
 
